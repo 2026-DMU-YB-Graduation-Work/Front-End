@@ -9,27 +9,17 @@ import Login from "./pages/Login";
 
 function App() {
   const [user, setUser] = useState(null);
-  const [imageSrc, setImageSrc] = useState("");
   const [isLive, setIsLive] = useState(false); //현재 실시간 스트리밍 중 인지 확인하는 변수와 함수
-  const socketRef = useRef(null);
+
+  const VIDEO_URL = "http://localhost:5000/video_feed";
 
   const startStream = useCallback(()=>{
-    if(socketRef.current) return;
-    socketRef.current = new WebSocket("ws://localhost:9999");
-
-    socketRef.current.onopen = () => setIsLive(true);
-    socketRef.current.onmessage = (e)=>{
-      setImageSrc(`data:image/jpeg;base64,${e.data}`);
-    };
-    socketRef.current.onclose = () =>{
-      setIsLive(false);
-      socketRef.current = null;
-      setImageSrc("");
-    }
+    setIsLive(true);
   }, []);
 
+
   const stopStream = useCallback(()=>{
-    if(socketRef.current) socketRef.current.close();
+    setIsLive(false);
   },[]);
 
 
@@ -40,12 +30,12 @@ function App() {
 
       <Routes>
        
-        <Route path="/" element={<Main isLive={isLive} imageSrc={imageSrc} />} />
+        <Route path="/" element={<Main isLive={isLive}/>} />
         <Route path="/status" element={<Status />} />
         <Route path="/monitoring" element={
           <Monitoring 
             isLive={isLive}
-            imageSrc={imageSrc}
+            imageSrc={VIDEO_URL}
             startStream={startStream}
             stopStream={stopStream}
         />} />
