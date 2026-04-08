@@ -1,0 +1,175 @@
+import React, { useState, useEffect } from 'react';
+import './Monitoring.css';
+
+function Monitoring({ isLive, startStream, stopStream }) {
+  const [isImgError, setIsImgError] = useState(false);
+  const PI_IP = "172.16.101.161"; 
+  const streamUrl = `http://${PI_IP}:5000/video_feed`;
+
+  const [isFull, setIsFull] = useState(false);
+  const [currentTime, setCurrentTime] = useState(new Date().toLocaleTimeString());
+
+  // 시계 업데이트 및 ESC 키 감지
+  useEffect(() => {
+    // 1. 시계 타이머 설정
+    const timer = setInterval(() => {
+      setCurrentTime(new Date().toLocaleTimeString());
+    }, 1000);
+
+    // 2. ESC 키 이벤트 핸들러
+    const handleEsc = (event) => {
+      if (event.key === 'Escape' || event.keyCode === 27) {
+        setIsFull(false); 
+      }
+    };
+
+    window.addEventListener('keydown', handleEsc);
+
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('keydown', handleEsc);
+    };
+  }, []);
+
+  
+
+  const toggleFullScreen = () => {
+    setIsFull(!isFull);
+  };
+
+  
+
+  return (
+    <div className="monitoring_container">
+      <div className="monitoring_wrapper">
+
+        <div className="top_row">
+          <div className={`video_main ${isFull ? 'fullscreen' : ''}`}>
+            <div className="video_info_layer">
+              <span className="rec_dot">{isLive ? "REC ●" : "STANDBY ○"}</span>
+              <span className="connection_status" style={{ color: isLive ? '#48bb78' : '#ed8936' }}>
+                ● {isLive ? "연결됨 (HD)" : "연결 끊김"}
+              </span>
+            </div>
+
+            <div className="video_content" style={{ width: '100%', height: '100%', backgroundColor: '#000', display: 'flex', justifyContent: 'center', alignItems: 'center' }}>
+              {isLive ? (
+                  !isImgError ? (
+                    <img 
+                      src={streamUrl} 
+                      alt="Stream" 
+                      style={{ width: '100%', height: '100%', objectFit: 'contain' }} 
+                      onError={() => setIsImgError(true)} 
+                    />
+                  ) : (
+                    <div style={{ textAlign: 'center', color: '#a0aec0' }}>
+                      <p style={{ color: '#fc8181', fontWeight: 'bold', marginBottom: '10px' }}>⚠️ 카메라 연결을 확인하세요</p>
+                      <span style={{ fontSize: '12px' }}>(IP: {PI_IP} / CORS 설정 확인)</span>
+                      <br/>
+                      <button onClick={() => setIsImgError(false)} style={{ marginTop: '15px', padding: '5px 12px', cursor: 'pointer' }}>다시 시도</button>
+                    </div>
+                  )
+                ) : (
+                  <div style={{ textAlign: 'center' }}>
+                    <p style={{ color: '#718096', marginBottom: '15px' }}>현장 카메라가 비활성화 상태입니다.</p>
+                    <button onClick={() => { setIsImgError(false); startStream(); }} style={{ padding: '10px 25px', backgroundColor: '#3182ce', color: '#fff', border: 'none', borderRadius: '5px', cursor: 'pointer', fontWeight: 'bold' }}>
+                      모니터링 시작
+                    </button>
+                  </div>
+                )}
+            </div>
+
+            <div className="video_bottom_layer">
+              <span className="timestamp">LIVE FEED | {currentTime}</span>
+              
+              <div style={{ display: 'flex', gap: '15px', alignItems: 'center' }}>
+                {isLive && (
+                   <button onClick={stopStream} style={{ background: '#fc8181', border: '1px solid #fc8181', color: '#ffffff', padding: '5px 8px', borderRadius: '4px', cursor: 'pointer', fontSize: '12px' }}>
+                     연결 종료
+                   </button>
+                )}
+                <button className="expand_btn" onClick={toggleFullScreen} style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
+                  {isFull ? (
+                    <> <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 14h6v6M20 10h-6V4M14 10l7-7M10 14l-7 7" /></svg></>
+                  ) : (
+                    <> <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" /></svg></>
+                  )}
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div className="sensor_card">
+            <p className="section_label">Sensor Data</p>
+            <h3>센서 데이터</h3>
+            <div className="sensor_list">
+              <div className="sensor_item"><span>온도</span><strong>24.4°C</strong></div>
+              <div className="sensor_item"><span>습도</span><strong>24%</strong></div>
+              <div className="sensor_item"><span>가스농도</span><span className="text_red">위험</span></div>
+              <div className="battery_section">
+                <div className="flex_between"><span>배터리</span><span>90%</span></div>
+                <div className="progress_bar"><div className="progress_fill" style={{width: '90%'}}></div></div>
+              </div>
+            </div>
+
+            <div className="system_status">
+              <p className="section_label">시스템 상태</p>
+              <div className="status_grid">
+                <div className="status_tag"><span>모터</span><strong>정상</strong></div>
+                <div className="status_tag"><span>센서</span><strong>정상</strong></div>
+                <div className="status_tag"><span>통신</span><strong className={isLive ? "text_green" : "text_red"}>{isLive ? "양호" : "오프라인"}</strong></div>
+                <div className="status_tag"><span>모터</span><strong>정상</strong></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        
+        <div className="bottom_row">
+          <div className="card">
+            <p className="section_label">Robot control</p>
+            <h4>로봇 조종</h4>
+            <div className="controller_box">
+              <button className="key">W</button>
+              <div className="key_row">
+                <button className="key">A</button>
+                <button className="key">S</button>
+                <button className="key">D</button>
+              </div>
+            </div>
+          </div>
+
+          <div className="card">
+            <p className="section_label">Robot status</p>
+            <h4>로봇 상태</h4>
+            <div className="flex_between">
+              
+              <span className={isLive ? "active_badge" : "inactive_badge"}>
+                ● {isLive ? "작동 중" : "대기 중"}
+              </span>
+            </div>
+            <div className="info_list">
+              <div className="info-item"><span>현재 위치</span><strong>37.656, 156.33</strong></div>
+              <div className="info-item"><span>이동 속도</span><strong>{isLive ? "0.8 m/s" : "0 m/s"}</strong></div>
+              <div className="info-item"><span>탐색 모드</span><strong>수동 제어 (Flask)</strong></div>
+            </div>
+          </div>
+
+          <div className="card">
+            <p className="section_label">Mission log</p>
+            <h4>임무 로그</h4>
+            <div className="log_list">
+              <div className={`log_entry ${isLive ? 'blue' : 'orange'}`}>
+                <p>{isLive ? "실시간 영상 관제 활성화 (YOLOv8)" : "관제 연결 대기 중"}</p>
+                <span>{currentTime}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  );
+};
+
+export default Monitoring;
