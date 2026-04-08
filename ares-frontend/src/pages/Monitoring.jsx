@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import './Monitoring.css';
+import SockJs from 'sockjs-client';
+import {Stomp} from '@stomp/stompjs';
 
 function Monitoring({ isLive, startStream, stopStream }) {
   const [isImgError, setIsImgError] = useState(false);
@@ -8,6 +10,14 @@ function Monitoring({ isLive, startStream, stopStream }) {
 
   const [isFull, setIsFull] = useState(false);
   const [currentTime, setCurrentTime] = useState(new Date().toLocaleTimeString());
+
+  const [sensorData, setSensorData] = useState({
+    temperature: 0, 
+    sound: 0,
+    gasLevel: 0,
+    battery: 0
+  });
+
 
   // 시계 업데이트 및 ESC 키 감지
   useEffect(() => {
@@ -24,6 +34,36 @@ function Monitoring({ isLive, startStream, stopStream }) {
     };
 
     window.addEventListener('keydown', handleEsc);
+
+    const socket = new SockJs('http://localhost:8080/ws');
+    const stompClient = Stomp.over(socket);
+
+    stompClient.connect({}, (frame)=>{
+      console.log('Connected: '+frame);
+      stompClient.subscribe('/topic/sensors/robot-01', (message)=>{
+        const data = JSON.parse(message.body);
+        console.log('수신된 실시간 데이터: ', data);
+
+        setSensorData((prev)=>({
+          temperature: data.thermalMaxTemp ?? prev.temperature,
+          sound: data.soundLevel ?? prev.sound, 
+          gasLevel: data.gasLevel ?? prev.gasLevel,
+          
+
+        }));
+      });
+
+      stompClient.subscribe('/topic/robot/status/robot-01', (message)=>{
+        const batteryData = JSON.parse(message.body);
+        setSensorData((prev)=>({
+          ...prev,
+          battery: batteryData.batteryLevel ?? prev.battery
+        }));
+      });
+
+    }, (error=>{
+      console.error('STOMP error: '+error);
+    }));
 
     return () => {
       clearInterval(timer);
@@ -103,12 +143,28 @@ function Monitoring({ isLive, startStream, stopStream }) {
             <p className="section_label">Sensor Data</p>
             <h3>센서 데이터</h3>
             <div className="sensor_list">
-              <div className="sensor_item"><span>온도</span><strong>24.4°C</strong></div>
-              <div className="sensor_item"><span>습도</span><strong>24%</strong></div>
-              <div className="sensor_item"><span>가스농도</span><span className="text_red">위험</span></div>
+              <div className="sensor_item">
+                <span>온도</span>
+                <strong>{(sensorData.temperature || 0).toFixed(1)}°C</strong>
+              </div>
+              <div className="sensor_item">
+                <span>소리</span>
+                <strong>{(sensorData.sound || 0).toFixed(1)}dB</strong>
+              </div>
+              <div className="sensor_item">
+                <span>가스농도</span>
+                <span className={(sensorData.gasLevel || 0) > 50 ? "text_red" : ""}>
+                    {sensorData.gasLevel > 50 ? "위험" : "정상"} ({sensorData.gasLevel.toFixed(1)})
+                </span>
+              </div>  
               <div className="battery_section">
-                <div className="flex_between"><span>배터리</span><span>90%</span></div>
-                <div className="progress_bar"><div className="progress_fill" style={{width: '90%'}}></div></div>
+                <div className="flex_between"><span>배터리</span><span>{sensorData.battery}%</span></div>
+                <div className="progress_bar">
+                  <div className="progress_fill" style={{
+                    width: `${sensorData.battery}%`,
+                    background: sensorData.battery < 20 ? '#fc8181' : '#48bb78'
+                  }}></div>
+                </div>
               </div>
             </div>
 
