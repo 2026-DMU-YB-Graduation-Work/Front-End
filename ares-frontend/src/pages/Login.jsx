@@ -2,32 +2,47 @@ import { useState } from "react";
 import "./Login.css";
 import { useNavigate } from "react-router-dom";
 
-function Login({setUser}){
+function Login({setUser, setIsLogin}){
     const [userid, setUserid] = useState("");
     const [password, setPassword] = useState("");
+    const [messge, setMessge] = useState("");
     const navigate = useNavigate();
 
-    const loginHandler = (e) =>{
+    const loginHandler = async (e, type) =>{
         e.preventDefault();
-        if(userid === "admin" && password === "1234") {
-            const name = "관리자";
+        setMessge("");
 
-            localStorage.setItem("userName", name);
-            setUser(name);
+        try{
+            const response = await fetch("http://localhost:8080/api/auth/login", {
+                method: "POST", 
+                headers: {"Content-Type":"application/json"},
+                body: JSON.stringify({
+                    username:userid,
+                    password:password
+                })
+            });
 
-            alert(`${name}님 환영합니다!`);
-
-            navigate("/");
-        } else {
-            alert("아이디 또는 패스워드가 틀렸습니다.");
+           
+            
+            if(response.ok){
+                const {token, username} = await response.json();
+                localStorage.setItem("token", token);
+                localStorage.setItem("username", username);
+                setIsLogin(true);
+                setUser(username);
+                navigate("/");
+            }else{
+                setMessge("아이디 또는 비밀번호를 확인해주세요.")
+            }
+        } catch(error){
+            console.error("통신 에러: " ,error);
         }
-
     }
     return(
         <>
             <div className="login_container">
                 <div className="login_wrap">
-                    <h2>로그인</h2>
+                    <h2>ARES</h2>
                     <p>관리자만 로그인 할 수 있습니다.</p>
                     <form onSubmit={loginHandler}>
                         <label>아이디</label>
@@ -35,6 +50,7 @@ function Login({setUser}){
                         type="text" 
                         value={userid}
                         onChange={(e)=>setUserid(e.target.value)}
+                        placeholder="아이디를 입력하세요."
                         />
 
                         <label>비밀번호</label>
@@ -42,8 +58,14 @@ function Login({setUser}){
                         type="password"
                         value={password}
                         onChange={(e)=>setPassword(e.target.value)}
+                        placeholder="비밀번호를 입력하세요."
                         />
+
+                        {messge && <p className="error">{messge}</p>}
+                        
                         <button type="submit" className="login_submit">로그인</button>
+                            
+                        
                     </form>
                     
                 </div>

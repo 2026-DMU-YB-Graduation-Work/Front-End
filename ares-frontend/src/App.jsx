@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route } from "react-router-dom"; 
+import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom"; 
 import React, {useCallback, useState} from 'react';
 import Header from "./components/Header";
 import Footer from "./components/Footer";
@@ -8,6 +8,8 @@ import Monitoring from "./pages/Monitoring";
 import Login from "./pages/Login";
 
 function App() {
+  const [isLogin, setIsLogin] = useState(!!localStorage.getItem("token"));
+
   const [user, setUser] = useState(null);
   const [isLive, setIsLive] = useState(false); //현재 실시간 스트리밍 중 인지 확인하는 변수와 함수
 
@@ -26,20 +28,26 @@ function App() {
 
   return (
     <BrowserRouter> 
-      <Header user={user} setUser={setUser}/>
+      <Header user={user} setUser={setUser} setIsLogin={setIsLogin} isLogin={isLogin}/>
+
 
       <Routes>
        
-        <Route path="/" element={<Main isLive={isLive}/>} />
-        <Route path="/status" element={<Status />} />
-        <Route path="/monitoring" element={
+        <Route path="/" 
+              element={isLogin ? <Main isLive={isLive}/> : <Navigate to="/login" />} />
+        <Route path="/status" 
+              element={isLogin ? <Status /> : <Navigate to="/login" />} />
+        <Route path="/monitoring" 
+          element={ isLogin ? (
           <Monitoring 
             isLive={isLive}
             imageSrc={VIDEO_URL}
             startStream={startStream}
-            stopStream={stopStream}
-        />} />
-        <Route path="/login" element={<Login setUser={setUser}/>} />
+            stopStream={stopStream}/>
+          ) : <Navigate to="/login" />} />
+
+        <Route path="/login"
+              element={!isLogin ? <Login setUser={setUser} setIsLogin={setIsLogin}/> : <Navigate to="/" />} />
       
       </Routes>
        <Footer />

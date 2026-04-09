@@ -2,13 +2,17 @@ import React from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom"; 
 import './Header.css';
 
-function Header({user, setUser}) {
+function Header({user, setUser, isLogin, setIsLogin}) {
     const navigate = useNavigate();
-const logoutHandler = () => {
+    const logoutHandler = () => {
         if (window.confirm("로그아웃 하시겠습니까?")) {
             localStorage.removeItem("userName"); // 저장된 이름 삭제
-            setUser(null); // 상태 초기화
-            navigate("/"); // 메인으로 이동
+            localStorage.removeItem("token");
+
+            setUser(null); 
+            setIsLogin(false);
+            alert("로그아웃 되었습니다.")
+            navigate("/login"); 
         }
     };
 
@@ -34,8 +38,7 @@ const logoutHandler = () => {
             </nav>
 
             <div className="header_buttons">
-                {user ? (
-                    /* 로그인했을 때: 이름 버튼 + 로그아웃 버튼 */
+                {isLogin ? (
                     <div className="user_menu">
                         <Link to="/profile" className="user_name_btn">
                             {user}님
@@ -45,7 +48,6 @@ const logoutHandler = () => {
                         </button>
                     </div>
                 ) : (
-                    /* 로그인 안 했을 때 */
                     <Link to="/login" className="login_btn">로그인</Link>
                 )}
             </div>
