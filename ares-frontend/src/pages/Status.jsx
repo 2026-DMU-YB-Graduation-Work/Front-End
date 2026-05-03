@@ -1,6 +1,16 @@
+import { useEffect, useState } from 'react';
+import PatientList from '../components/PatientList';
 import './Status.css';
 
 function Status (){
+  const [patient, setPatient] = useState([]);
+
+  useEffect(()=>{
+    const patientSave = localStorage.getItem('ares_patients');
+    if(patientSave){
+      setPatient(JSON.parse(patientSave));
+    }
+  },[]);
   
   return (
     <div className="status_container">
@@ -21,30 +31,10 @@ function Status (){
         <div className="list_section">
           <div className="card_header">
             <h3>부상자 명단</h3>
-            <span className="count_badge">총 3명</span>
+            <span className="count_badge">총 {patient.length}</span>
           </div>
-          <div className="victim_table_wrapper">
-            <table className="victim_table">
-              <thead>
-                <tr>
-                  <th>이름</th>
-                  <th>상태</th>
-                  <th>위치</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <td>홍길동</td><td>위급</td><td>위도:34.555, 경도:54.2222</td>
-                </tr>
-                <tr>
-                  <td>김말동</td><td>양호</td><td>위도:34.555, 경도:54.2222</td>
-                </tr>
-                <tr>
-                  <td>김도넛</td><td>주의</td><td>위도:34.555, 경도:54.2222</td>
-                </tr>
-                
-              </tbody>
-            </table>
+          <div className="victim_scroll">
+            <PatientList patient={patient} />
           </div>
         </div>
       </div>

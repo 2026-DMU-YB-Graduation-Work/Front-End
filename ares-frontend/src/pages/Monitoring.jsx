@@ -45,21 +45,24 @@ function Monitoring({ isLive, startStream, stopStream }) {
         console.log('수신된 실시간 데이터: ', data);
 
         setSensorData((prev)=>({
+          ...prev,
           temperature: data.thermalMaxTemp ?? prev.temperature,
           sound: data.soundLevel ?? prev.sound, 
           gasLevel: data.gasLevel ?? prev.gasLevel,
+          battery:data.batteryLevel ?? prev.battery
           
 
         }));
       });
 
-      stompClient.subscribe('/topic/robot/status/robot-01', (message)=>{
-        const batteryData = JSON.parse(message.body);
-        setSensorData((prev)=>({
-          ...prev,
-          battery: batteryData.batteryLevel ?? prev.battery
-        }));
-      });
+      // stompClient.subscribe('/topic/robot/status/robot-01', (message)=>{
+      //   console.log("배터리 : ", JSON.parse(message.body));
+      //   const batteryData = JSON.parse(message.body);
+      //   setSensorData((prev)=>({
+      //     ...prev,
+      //     battery: batteryData.batteryLevel ?? prev.battery
+      //   }));
+      // });
 
     }, (error=>{
       console.error('STOMP error: '+error);

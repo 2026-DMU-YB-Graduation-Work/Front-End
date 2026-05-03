@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import './Main.css';
+import PatientList from '../components/PatientList';
 
 function Main({ isLive }) {
   const PI_IP = "172.16.101.161"; 
@@ -9,15 +10,75 @@ function Main({ isLive }) {
   const [selectedVictim, setSelectedVictim] = useState(null);
   const [currentTime, setCurrentTime] = useState(new Date().toLocaleTimeString());
 
+
   useEffect(() => {
     const timer = setInterval(() => setCurrentTime(new Date().toLocaleTimeString()), 1000);
     return () => clearInterval(timer);
+
+    
   }, []);
 
-  const victims = [
-    { id: 1, name: "부상자 1", lat: "36.55", lng: "56.458", status: "위급", details: "의식 불명, 다량 출혈 발생. 즉시 구조 대기 중." },
-    { id: 2, name: "부상자 2", lat: "36.52", lng: "56.460", status: "양호", details: "가벼운 찰과상. 스스로 이동 가능함." },
-  ];
+
+  const [patient, setPatient] = useState(()=>{
+    const patientSave = localStorage.getItem('ares_patients');
+    return patientSave ? JSON.parse(patientSave) : [
+      { id: 1, name: "부상자 1", lat: "36.55", lng: "56.458", status: "위급", details: "의식 불명, 다량 출혈 발생. 즉시 구조 대기 중." },
+      { id: 2, name: "부상자 2", lat: "36.52", lng: "56.460", status: "양호", details: "가벼운 찰과상. 스스로 이동 가능함." },
+    ];
+  });
+
+  const [logs, setLogs] = useState(()=>{
+    const logSave = localStorage.getItem("ares_log");
+    return logSave ? JSON.parse(logSave) : [];
+  })
+
+  useEffect(()=>{
+    localStorage.setItem('ares_patients', JSON.stringify(patient));
+    localStorage.setItem('ares_logs', JSON.stringify(logs));
+
+  },[patient, logs]);
+
+  const totalCount = patient.length;
+  const emergencyCount = patient.filter(p => p.status === "위급").length;
+  const cautionCount = patient.filter(p => p.status === "주의").length;
+  const normalCount = patient.filter(p => p.status == "양호").length;
+
+  useEffect(()=>{
+    //실시간 환자 발생 시뮬레이션
+    let simulation;
+    if(isLive){
+      simulation=setInterval(()=>{
+        const status = ["위급","주의","양호"];
+        const randomStatus = status[Math.floor(Math.random() * status.length)];
+        const newId = Date.now();
+
+        setPatient(prev => {
+          const newPatient = {
+            id : newId,
+            name : `부상자 ${prev.length + 1}`, 
+            lat : (36.5 + Math.random() * 0.1).toFixed(3),
+            lng : (56.4 + Math.random() * 0.1).toFixed(3),
+            status : randomStatus,
+          };
+          return [newPatient, ...prev];
+        })
+        setLogs(prev => [{
+          id : newId,
+          message : `신규 인원 발견 : ${randomStatus} 환자`,
+          time : new Date().toLocaleString(),
+          type : randomStatus === "위급" ? "red" : "blue"
+        }, ...prev].slice(0,5));
+      }, 7000);
+    }
+    return()=>{
+      if(simulation) clearInterval(simulation);
+    };
+  },[isLive, patient.length]);
+  
+  
+  
+
+ 
 
   return (
     <main className="main_container">
@@ -29,39 +90,42 @@ function Main({ isLive }) {
             <div className="stats_summary">
               <div className="stat_card">
                 <span className="label">Total 전체</span>
-                <span className="value">30</span>
+                <span className="value">{totalCount}</span>
               </div>
               <div className="stat_card">
                 <span className="label">Emergency 위급</span>
-                <span className="value text_red">7</span>
+                <span className="value text_red">{emergencyCount}</span>
               </div>
               <div className="stat_card">
                 <span className="label">Caution 주의</span>
-                <span className="value text_orange">13</span>
+                <span className="value text_orange">{cautionCount}</span>
               </div>
               <div className="stat_card">
                 <span className="label">Normal 양호</span>
-                <span className="value text_green">10</span>
+                <span className="value text_green">{normalCount}</span>
               </div>
             </div>
             
             <div className="box_card distribution_panel">
               <p className="label">State distribution 상태 분포</p>
               <div className="ratio_item">
-                <span><i className="dot bg_red"></i> 위급</span> <strong>23.3%</strong>
+                <span><i className="dot bg_red"></i> 위급</span> 
+                <strong>{totalCount > 0 ?((emergencyCount/totalCount)*100).toFixed(1) : 0}%</strong>
               </div>
               <div className="ratio_item">
-                <span><i className="dot bg_orange"></i> 주의</span> <strong>43.3%</strong>
+                <span><i className="dot bg_orange"></i> 주의</span> 
+                <strong>{totalCount > 0 ?((cautionCount/totalCount)*100).toFixed(1) : 0}%</strong>
               </div>
               <div className="ratio_item">
-                <span><i className="dot bg_green"></i> 양호</span> <strong>33.3%</strong>
+                <span><i className="dot bg_green"></i> 양호</span> 
+                <strong>{totalCount > 0 ?((normalCount/totalCount)*100).toFixed(1) : 0}%</strong>
               </div>
             </div>
           </div>
 
           <div className="box_card map_panel">
+            지도영역
             
-            <span className="placeholder_text">지도 영역</span>
           </div>
         </div>  
 
@@ -88,16 +152,9 @@ function Main({ isLive }) {
           <div className="box_card list_area">
             <h3 className="section_title">인명파악 현황</h3>
             <div className="victim_scroll">
-              {victims.map(v => (
-                <div className="victim_row" key={v.id} onClick={() => setSelectedVictim(v)}>
-                  <div className="info">
-                    <p className="name">{v.name}</p>
-                    <p className="coords">위도: {v.lat}, 경도: {v.lng}</p>
-                  </div>
-                  <span className={`status_badge ${v.status === '위급' ? 'danger' : 'safe'}`}>{v.status}</span>
-                </div>
-              ))}
+              <PatientList patient={patient} />
             </div>
+            
           </div>
         </div>
 
@@ -105,18 +162,20 @@ function Main({ isLive }) {
         <div className="box_card log_area">
           <h3 className="section_title">최근 상황 로그</h3>
           <div className="log_list">
-            <div className="log_row">
-              <span><i className="dot bg_blue"></i> 위급 환자 1명 추가</span>
-              <span className="log_time">오후 12:59:02</span>
-            </div>
-            <div className="log_row">
-              <span><i className="dot bg_yellow"></i> 배터리 이상</span>
-              <span className="log_time">오후 12:59:02</span>
-            </div>
-            <div className="log_row">
-              <span><i className="dot bg_blue"></i> {isLive ? "로봇 실시간 관제 중 (YOLOv8)" : "로봇 연결 대기 중"}</span>
-              <span className="log_time">{currentTime}</span>
-            </div>
+            {logs.length > 0 ? logs.map(log => (
+              <div className="log_row">
+                <span><i className={ `dot bg_${log.type}`}></i>{log.message}</span>
+                <span className='log_time'>{log.time}</span>
+              </div>
+            )) : (
+              <div className="log_row">
+                <span><i className='dot bg_blue'></i>
+                  {isLive ? "서버 연결됨" : "로봇 연결 대기중"}
+                </span>
+                <span className='log_time'>{currentTime}</span>
+              </div>
+            )}
+            
           </div>
         </div>
 

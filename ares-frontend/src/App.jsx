@@ -10,7 +10,7 @@ import Login from "./pages/Login";
 function App() {
   const [isLogin, setIsLogin] = useState(!!localStorage.getItem("token"));
 
-  const [user, setUser] = useState(null);
+  const [user, setUser] = useState(localStorage.getItem("username") || null);
   const [isLive, setIsLive] = useState(false); //현재 실시간 스트리밍 중 인지 확인하는 변수와 함수
 
   const VIDEO_URL = "http://localhost:5000/video_feed";

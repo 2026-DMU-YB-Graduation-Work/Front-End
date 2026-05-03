@@ -8,7 +8,7 @@ function Login({setUser, setIsLogin}){
     const [messge, setMessge] = useState("");
     const navigate = useNavigate();
 
-    const loginHandler = async (e, type) =>{
+    const loginHandler = async (e) =>{
         e.preventDefault();
         setMessge("");
 

@@ -1,8 +1,11 @@
-import React from "react";
+import React,{useState} from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom"; 
 import './Header.css';
+import {HiMenu, HiX} from "react-icons/hi";
 
 function Header({user, setUser, isLogin, setIsLogin}) {
+    const [isOpen, setIsOpen] = useState(false);
+
     const navigate = useNavigate();
     const logoutHandler = () => {
         if (window.confirm("로그아웃 하시겠습니까?")) {
@@ -16,23 +19,44 @@ function Header({user, setUser, isLogin, setIsLogin}) {
         }
     };
 
+    const toggleMenu = () => setIsMenuOpen(!isMenuOpen);
+
     return (
         <header className="header">
             <div className="header_logo">
                 <Link to="/">ARES</Link>
             </div>
+
+            <div className="hamburger" onClick={()=> setIsOpen(!isOpen)}>
+                {isOpen ? <HiX size={30} /> : <HiMenu size={30} />}
+            </div>
             
-            <nav className="header_nav">
+            <nav className={`header_nav ${isOpen ? "show" : ""}`}>
                 <ul>
                     <li>
-                        <NavLink to="/status" className={({ isActive }) => isActive ? "active" : ""}>
+                        <NavLink to="/status" 
+                        className={({ isActive }) => isActive ? "active" : ""}
+                        onClick={()=> setIsOpen(false)}
+                        >
                             부상자 현황
                         </NavLink>
                     </li>
                     <li>
-                        <NavLink to="/monitoring" className={({ isActive }) => isActive ? "active" : ""}>
+                        <NavLink to="/monitoring" 
+                        className={({ isActive }) => isActive ? "active" : ""}
+                        onClick={()=>setIsOpen(false)}
+                        >
                             실시간 모니터링 및 로봇조종
                         </NavLink>
+                    </li>
+                    <li className="mobile_buttons">
+                        {isLogin ? (
+                            <button 
+                            onClick={logoutHandler} className="logout_btn"
+                            >로그아웃</button>
+                        ) : (
+                            <Link to ="/login" onClick={()=> setIsOpen(false)}>로그인</Link>
+                        )}
                     </li>
                 </ul>
             </nav>

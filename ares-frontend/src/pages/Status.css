@@ -54,6 +54,11 @@
   flex-direction: column;
 }
 
+.victim_scroll {
+  max-height: 500px;
+  overflow-y: auto;
+}
+
 .card_header {
   display: flex;
   justify-content: space-between;
@@ -62,10 +67,5 @@
 }
 
 .count_badge { background: #f1f5f9; color: #475569; padding: 4px 10px; border-radius: 12px; font-size: 12px; font-weight: bold; }
-
-.victim_table { width: 100%; border-collapse: collapse; }
-.victim_table th { text-align: left; padding: 12px; color: #94a3b8; font-size: 13px; border-bottom: 1px solid #f1f5f9; }
-.victim_table td { padding: 16px 12px; font-size: 14px; border-bottom: 1px solid #f8fafc; }
-
 
 

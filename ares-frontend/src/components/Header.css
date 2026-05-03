@@ -25,6 +25,65 @@ header a {
   font-weight: 800;
   color: #111827;
 }
+.hamburger{
+  display: none;
+  cursor: pointer;
+  z-index: 1001;
+}
+
+.mobile_buttons{
+  display: none;
+}
+
+@media (max-width : 1024px){
+  header{
+    padding : 0 30px;
+    justify-content: space-between;
+  }
+  .hamburger{
+    display: block;
+  }
+  .header_buttons{
+    display: none !important;
+  }
+  .header_nav{
+    display: none;
+    position: absolute;
+    top : 80px;
+    left : 0;
+    width: 100%;
+    background-color: #ffffff;
+    border-bottom: 1px solid #e5e7eb;
+    padding : 20px 0;
+    box-shadow: 0 10px 15px rgba(0,0,0,0.05);
+  }
+
+  .header_nav.show{
+    display: block;
+  }
+
+  .header_nav ul {
+    flex-direction: column;
+    align-items: center;
+    gap : 20px;
+  }
+  .header_nav li{
+    font-size : 18px;
+  }
+
+  .mobile_buttons{
+    display: block;
+    margin-top: 10px;
+    padding-top: 20px;
+    border-top: 1px solid #f3f4f6;
+    width: 100%;
+    text-align: center;
+  }
+  .user_name_btn::after{
+    display: none;
+  }
+}
+
 
 .header_nav ul {
   display: flex;
