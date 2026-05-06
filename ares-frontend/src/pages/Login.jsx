@@ -5,12 +5,12 @@ import { useNavigate } from "react-router-dom";
 function Login({setUser, setIsLogin}){
     const [userid, setUserid] = useState("");
     const [password, setPassword] = useState("");
-    const [messge, setMessge] = useState("");
+    const [message, setMessage] = useState("");
     const navigate = useNavigate();
 
     const loginHandler = async (e) =>{
         e.preventDefault();
-        setMessge("");
+        setMessage("");
 
         try{
             const response = await fetch("http://localhost:8080/api/auth/login", {
@@ -32,7 +32,7 @@ function Login({setUser, setIsLogin}){
                 setUser(username);
                 navigate("/");
             }else{
-                setMessge("아이디 또는 비밀번호를 확인해주세요.")
+                setMessage("아이디 또는 비밀번호를 확인해주세요.")
             }
         } catch(error){
             console.error("통신 에러: " ,error);
@@ -61,7 +61,7 @@ function Login({setUser, setIsLogin}){
                         placeholder="비밀번호를 입력하세요."
                         />
 
-                        {messge && <p className="error">{messge}</p>}
+                        {message && <p className="error">{message}</p>}
                         
                         <button type="submit" className="login_submit">로그인</button>
                             

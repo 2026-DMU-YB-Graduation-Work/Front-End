@@ -94,6 +94,7 @@ header a {
 }
 
 .header_nav li {
+  padding-top: 20px;
   font-size: 16px;
   font-weight: 500;
   color: #374151;
@@ -112,7 +113,7 @@ header a {
 }
 
 
-.login_btn {
+.header_login_btn {
   padding: 10px 18px;
   border-radius: 10px;
   font-size: 14px;
@@ -124,10 +125,22 @@ header a {
   color: #111827 !important; 
 }
 
-.login_btn:hover {
+.header_logout_btn{
+  padding: 10px 18px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 600;
+  transition: all 0.25s ease;
+  text-align: center;
+  background-color: transparent;
+  border: 1px solid #d1d5db;
+  color: #111827 !important;  
+}
+
+.header_login_btn:hover {
   background-color: #f3f4f6;
 }
-.logout_btn:hover{
+.header_logout_btn:hover{
   background-color: #f3f4f6;
 }
 
@@ -150,17 +163,7 @@ header a {
     transition: color 0.2s;
 }
 
-.logout_btn{
-  padding: 10px 18px;
-  border-radius: 10px;
-  font-size: 14px;
-  font-weight: 600;
-  transition: all 0.25s ease;
-  text-align: center;
-  background-color: transparent;
-  border: 1px solid #d1d5db;
-  color: #111827 !important;  
-}
+
 
 .user_name_btn strong {
     color: #2d3748;

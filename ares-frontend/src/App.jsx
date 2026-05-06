@@ -6,6 +6,9 @@ import Main from "./pages/Main";
 import Status from "./pages/Status";
 import Monitoring from "./pages/Monitoring";
 import Login from "./pages/Login";
+import Signup from "./pages/SignUp";
+import AuthSelect from "./pages/AuthSelect";
+
 
 function App() {
   const [isLogin, setIsLogin] = useState(!!localStorage.getItem("token"));
@@ -32,9 +35,13 @@ function App() {
 
 
       <Routes>
+
+        <Route path="/authselect" element={!isLogin ? <AuthSelect /> : <Navigate to="/" />} />
+       <Route path="/signup" 
+               element={!isLogin ? <Signup /> : <Navigate to="/" />} />
        
         <Route path="/" 
-              element={isLogin ? <Main isLive={isLive}/> : <Navigate to="/login" />} />
+              element={isLogin ? <Main isLive={isLive}/> : <Navigate to="/authselect" />} />
         <Route path="/status" 
               element={isLogin ? <Status /> : <Navigate to="/login" />} />
         <Route path="/monitoring" 

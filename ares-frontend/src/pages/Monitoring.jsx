@@ -55,14 +55,6 @@ function Monitoring({ isLive, startStream, stopStream }) {
         }));
       });
 
-      // stompClient.subscribe('/topic/robot/status/robot-01', (message)=>{
-      //   console.log("배터리 : ", JSON.parse(message.body));
-      //   const batteryData = JSON.parse(message.body);
-      //   setSensorData((prev)=>({
-      //     ...prev,
-      //     battery: batteryData.batteryLevel ?? prev.battery
-      //   }));
-      // });
 
     }, (error=>{
       console.error('STOMP error: '+error);

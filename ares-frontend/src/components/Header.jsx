@@ -52,7 +52,7 @@ function Header({user, setUser, isLogin, setIsLogin}) {
                     <li className="mobile_buttons">
                         {isLogin ? (
                             <button 
-                            onClick={logoutHandler} className="logout_btn"
+                            onClick={logoutHandler} className="header_logout_btn"
                             >로그아웃</button>
                         ) : (
                             <Link to ="/login" onClick={()=> setIsOpen(false)}>로그인</Link>
@@ -67,12 +67,12 @@ function Header({user, setUser, isLogin, setIsLogin}) {
                         <Link to="/profile" className="user_name_btn">
                             {user}님
                         </Link>
-                        <button onClick={logoutHandler} className="logout_btn">
+                        <button onClick={logoutHandler} className="header_logout_btn">
                             로그아웃
                         </button>
                     </div>
                 ) : (
-                    <Link to="/login" className="login_btn">로그인</Link>
+                    <Link to="/login" className="header_login_btn">로그인</Link>
                 )}
             </div>
         </header>
