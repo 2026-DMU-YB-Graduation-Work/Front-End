@@ -8,7 +8,7 @@ import Monitoring from "./pages/Monitoring";
 import Login from "./pages/Login";
 import Signup from "./pages/SignUp";
 import AuthSelect from "./pages/AuthSelect";
-
+import AdminList from "./pages/AdminList";
 
 function App() {
   const [isLogin, setIsLogin] = useState(!!localStorage.getItem("token"));
@@ -37,9 +37,13 @@ function App() {
       <Routes>
 
         <Route path="/authselect" element={!isLogin ? <AuthSelect /> : <Navigate to="/" />} />
-       <Route path="/signup" 
+        <Route path="/signup" 
                element={!isLogin ? <Signup /> : <Navigate to="/" />} />
-       
+
+        <Route path="/login"
+              element={!isLogin ? <Login setUser={setUser} setIsLogin={setIsLogin}/> : <Navigate to="/" />} />
+      
+        
         <Route path="/" 
               element={isLogin ? <Main isLive={isLive}/> : <Navigate to="/authselect" />} />
         <Route path="/status" 
@@ -53,9 +57,8 @@ function App() {
             stopStream={stopStream}/>
           ) : <Navigate to="/login" />} />
 
-        <Route path="/login"
-              element={!isLogin ? <Login setUser={setUser} setIsLogin={setIsLogin}/> : <Navigate to="/" />} />
-      
+        <Route path="/adminlist" 
+              element={isLogin ? <AdminList /> : <Navigate to="/login" />}/>
       </Routes>
        <Footer />
     </BrowserRouter>

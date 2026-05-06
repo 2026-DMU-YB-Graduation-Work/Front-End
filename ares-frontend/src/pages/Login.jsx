@@ -25,11 +25,13 @@ function Login({setUser, setIsLogin}){
            
             
             if(response.ok){
-                const {token, username} = await response.json();
-                localStorage.setItem("token", token);
-                localStorage.setItem("username", username);
+                const data = await response.json();
+
+                localStorage.setItem("token", data.token);
+                localStorage.setItem("username", data.username);
+                localStorage.setItem("userRole", data.userRole || data.role);
                 setIsLogin(true);
-                setUser(username);
+                setUser(data.username);
                 navigate("/");
             }else{
                 setMessage("아이디 또는 비밀번호를 확인해주세요.")

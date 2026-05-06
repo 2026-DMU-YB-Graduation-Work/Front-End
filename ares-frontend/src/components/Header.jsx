@@ -5,12 +5,16 @@ import {HiMenu, HiX} from "react-icons/hi";
 
 function Header({user, setUser, isLogin, setIsLogin}) {
     const [isOpen, setIsOpen] = useState(false);
+    const userRole = localStorage.getItem("userRole");
 
     const navigate = useNavigate();
     const logoutHandler = () => {
         if (window.confirm("로그아웃 하시겠습니까?")) {
             localStorage.removeItem("userName"); // 저장된 이름 삭제
+            localStorage.removeItem("username");
+            localStorage.removeItem("userRole");
             localStorage.removeItem("token");
+
 
             setUser(null); 
             setIsLogin(false);
@@ -19,7 +23,9 @@ function Header({user, setUser, isLogin, setIsLogin}) {
         }
     };
 
-    const toggleMenu = () => setIsMenuOpen(!isMenuOpen);
+    const toggleMenu = () => setIsOpen(!isMenuOpen);
+
+   
 
     return (
         <header className="header">
@@ -49,13 +55,23 @@ function Header({user, setUser, isLogin, setIsLogin}) {
                             실시간 모니터링 및 로봇조종
                         </NavLink>
                     </li>
+                    {isLogin && userRole == "ADMIN" && (
+                        <li>
+                            <NavLink to ="/adminlist"
+                            className={({isActive})=> isActive ? "active" : ""}
+                            onClick={()=>setIsOpen(false)}>
+                                관리자 설정
+                            </NavLink>
+                        </li>
+                    )}
+
                     <li className="mobile_buttons">
                         {isLogin ? (
                             <button 
                             onClick={logoutHandler} className="header_logout_btn"
                             >로그아웃</button>
                         ) : (
-                            <Link to ="/login" onClick={()=> setIsOpen(false)}>로그인</Link>
+                            <Link to ="/authselect" onClick={()=> setIsOpen(false)}>로그인</Link>
                         )}
                     </li>
                 </ul>
