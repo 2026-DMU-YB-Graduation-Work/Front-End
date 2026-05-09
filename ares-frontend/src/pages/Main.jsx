@@ -3,13 +3,18 @@ import { Link } from 'react-router-dom';
 import './Main.css';
 import PatientList from '../components/PatientList';
 
-function Main({ isLive }) {
+function Main({ isLive, selection, user }) {
   const PI_IP = "172.16.101.161"; 
   const streamUrl = `http://${PI_IP}:5000/video_feed`;
 
   const [selectedVictim, setSelectedVictim] = useState(null);
   const [currentTime, setCurrentTime] = useState(new Date().toLocaleTimeString());
 
+  const missionMap = {
+    'M001': '구로구 - 고척돔 화재 발생',
+    'M002': '송파구 - 잠실역 붕괴 사고',
+    'M003': '강남구 - 역삼동 침수 피해'
+  };
 
   useEffect(() => {
     const timer = setInterval(() => setCurrentTime(new Date().toLocaleTimeString()), 1000);
@@ -84,6 +89,29 @@ function Main({ isLive }) {
     <main className="main_container">
       <div className="main_wrap">
         
+        {/* 미션 배너 */}
+        <div className="mission_info_banner">
+          <div className="mission_meta">
+            <span className="mission_label">CURRENT MISSION</span>
+            <h1 className="mission_title">
+              {missionMap[selection.missionId] || "미션 정보 없음"}
+            </h1>
+          </div>
+          <div className="mission_stats">
+            <div className="info_item">
+              <span className="info_label">OPERATOR</span>
+              <span className="info_value">{user}</span>
+            </div>
+            <div className="info_item">
+              <span className="info_label">ROBOT ID</span>
+              <span className="info_value text_blue">{selection.robotId}</span>
+            </div>
+            <div className="info_item">
+              <span className="info_label">SYSTEM TIME</span>
+              <span className="info_value">{currentTime}</span>
+            </div>
+          </div>
+        </div>
        
         <div className="layout_grid top_section">
           <div className="sideba_area">

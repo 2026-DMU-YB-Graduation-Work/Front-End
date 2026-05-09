@@ -11,6 +11,7 @@ import AuthSelect from "./pages/AuthSelect";
 import AdminList from "./pages/AdminList";
 import MissionAdd from "./pages/MissionAdd";
 import RobotAdd from "./pages/RobotAdd";
+import MissionRobotSelect from "./pages/MissionRobotSelect";
 
 function App() {
   const userRole = localStorage.getItem("userRole");
@@ -31,6 +32,13 @@ function App() {
     setIsLive(false);
   },[]);
 
+  const [selection, setSelection] = useState({ missionId: null, robotId: null });
+
+  //연결 종료
+  const resetSelection = () => {
+    setSelection({ missionId: null, robotId: null });
+    sessionStorage.removeItem("current_selection"); 
+  };
 
 
   return (
@@ -40,6 +48,8 @@ function App() {
       
 
       <Routes>
+
+        
 
         <Route 
           path="/missionadd" 
@@ -52,6 +62,7 @@ function App() {
         />
 
         <Route path="/authselect" element={!isLogin ? <AuthSelect /> : <Navigate to="/" />} />
+
         <Route path="/signup" 
                element={!isLogin ? <Signup /> : <Navigate to="/" />} />
 
@@ -59,8 +70,32 @@ function App() {
               element={!isLogin ? <Login setUser={setUser} setIsLogin={setIsLogin}/> : <Navigate to="/" />} />
       
         
-        <Route path="/" 
-              element={isLogin ? <Main isLive={isLive}/> : <Navigate to="/authselect" />} />
+        <Route path="/select" element={ 
+          isLogin ? (
+            userRole === "ADMIN" ? (
+              <Navigate to="/" /> 
+            ) : (
+              selection.missionId && selection.robotId ? <Navigate to="/" /> : <MissionRobotSelect setSelection={setSelection} />
+            )
+          ) : <Navigate to="/login" />
+        } />
+
+        <Route path="/" element={
+          isLogin ? (
+            userRole === "ADMIN" ? (
+              <MissionAdd /> // 시스템 관리자는 미션 등록이 메인
+            ) : (
+              selection.missionId && selection.robotId ? (
+                <Main isLive={isLive} selection={selection} user={user} /> 
+              ) : (
+                <Navigate to="/select" /> 
+              )
+            )
+          ) : (
+            <Navigate to="/authselect" />
+          )
+        } />
+
         <Route path="/status" 
               element={isLogin ? <Status /> : <Navigate to="/login" />} />
         <Route path="/monitoring" 
@@ -68,6 +103,8 @@ function App() {
           <Monitoring 
             isLive={isLive}
             imageSrc={VIDEO_URL}
+            selection={selection} // 로봇 정보 표시용
+            resetSelection={resetSelection} // 연결 종료용
             startStream={startStream}
             stopStream={stopStream}/>
           ) : <Navigate to="/login" />} />

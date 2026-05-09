@@ -9,6 +9,64 @@ body {
   color: #1e293b;
 }
 
+.mission_info_banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  background-color: #ffffff;
+  padding: 30px;
+  border-radius: 16px;
+  margin-bottom: 24px;
+  border: 1px solid #e9ecef;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.02);
+}
+
+.mission_label {
+  display: block;
+  font-size: 12px;
+  font-weight: 700;
+  color: #339af0; 
+  letter-spacing: 1px;
+  margin-bottom: 8px;
+}
+
+.mission_title {
+  font-size: 28px;
+  font-weight: 800;
+  color: #212529;
+  margin: 0;
+}
+
+.mission_stats {
+  display: flex;
+  gap: 40px;
+}
+
+.info_item {
+  text-align: right;
+}
+
+.info_label {
+  display: block;
+  font-size: 11px;
+  font-weight: 600;
+  color: #adb5bd;
+  margin-bottom: 4px;
+}
+
+.info_value {
+  font-size: 16px;
+  font-weight: 700;
+  color: #495057;
+}
+
+.text_blue {
+  color: #339af0;
+}
+
+.main_wrap {
+  padding: 20px;
+}
 
 .main_container {
   background-color: #f1f5f9; 

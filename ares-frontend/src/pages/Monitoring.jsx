@@ -2,8 +2,10 @@ import React, { useState, useEffect } from 'react';
 import './Monitoring.css';
 import SockJs from 'sockjs-client';
 import {Stomp} from '@stomp/stompjs';
+import { useNavigate } from 'react-router-dom';
 
-function Monitoring({ isLive, startStream, stopStream }) {
+function Monitoring({ isLive, startStream, stopStream, selection, resetSelection }) {
+  const navigate = useNavigate();
   const [isImgError, setIsImgError] = useState(false);
   const PI_IP = "172.16.101.161"; 
   const streamUrl = `http://${PI_IP}:5000/video_feed`;
@@ -39,8 +41,9 @@ function Monitoring({ isLive, startStream, stopStream }) {
     const stompClient = Stomp.over(socket);
 
     stompClient.connect({}, (frame)=>{
+      const topicPath = `/topic/sensors/${selection?.robotId || 'robot-01'}`;
       console.log('Connected: '+frame);
-      stompClient.subscribe('/topic/sensors/robot-01', (message)=>{
+      stompClient.subscribe(topicPath, (message)=>{
         const data = JSON.parse(message.body);
         console.log('수신된 실시간 데이터: ', data);
 
@@ -64,7 +67,7 @@ function Monitoring({ isLive, startStream, stopStream }) {
       clearInterval(timer);
       window.removeEventListener('keydown', handleEsc);
     };
-  }, []);
+  }, [selection]);
 
   
 
@@ -72,11 +75,38 @@ function Monitoring({ isLive, startStream, stopStream }) {
     setIsFull(!isFull);
   };
 
+  const missionMap = {
+    'M001': '구로구 - 고척돔 화재 발생',
+    'M002': '송파구 - 잠실역 붕괴 사고',
+    'M003': '강남구 - 역삼동 침수 피해'
+  };
+
+  //로봇 연결종료
+  const stopStreamHandler = () => {
+    if (window.confirm("로봇과의 연결을 종료하고 미션을 마칩니다. 계속하시겠습니까?")) {
+      stopStream(); 
+      resetSelection(); 
+      navigate('/select'); 
+    }
+  };
+
   
 
   return (
     <div className="monitoring_container">
       <div className="monitoring_wrapper">
+
+        <div className="monitoring_status_header">
+          <div className="status_info_left">
+            <h2 className="unit_id_text">ROBOT : {selection?.robotId}</h2>
+            <span className="mission_id_text"> | MISSION : {missionMap[selection.missionId] || "미션 정보 없음"}</span>
+          </div>
+          <div className="status_control_right">
+            <button onClick={stopStreamHandler} className="terminate_btn">
+              연결 종료
+            </button>
+          </div>
+        </div>
 
         <div className="top_row">
           <div className={`video_main ${isFull ? 'fullscreen' : ''}`}>

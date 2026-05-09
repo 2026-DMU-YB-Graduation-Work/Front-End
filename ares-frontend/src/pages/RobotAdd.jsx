@@ -42,17 +42,17 @@ function RobotAdd() {
 
             <div className="robot_input_section">
                 <form onSubmit={addRobotHandler} className="robot_form">
-                    <div className="input_group">
-                        <label>로봇 고유 식별 번호 (Robot Key)</label>
-                        <input 
-                            type="text" 
-                            value={robotKey}
-                            onChange={(e) => setRobotKey(e.target.value)}
-                            placeholder="예: ARES-003"
-                            className="robot_input"
-                        />
-                    </div>
-                    <button type="submit" className="robot_add_btn">신규 로봇 등록</button>
+                    
+                    <label className="robot_label">로봇 고유 식별 번호 (Robot Key)</label>
+                    <input 
+                        type="text" 
+                        value={robotKey}
+                        onChange={(e) => setRobotKey(e.target.value)}
+                        placeholder="예: ARES-003"
+                        className="robot_input"
+                    />
+                    
+                    <button type="submit" className="robot_add_btn">로봇 등록</button>
                 </form>
             </div>
 
