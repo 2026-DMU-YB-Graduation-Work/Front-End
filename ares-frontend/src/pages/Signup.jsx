@@ -7,6 +7,7 @@ function Signup(){
     const [id, setId] =useState("");
     const [password, setPassword] = useState("");
     const [name, setName] = useState("");
+    const [phone, setPhone] = useState("");
     const [role, setRole] = useState("OPERATOR");
     const [message, setMessage] = useState("");
 
@@ -84,6 +85,16 @@ function Signup(){
                         className="name_input" 
                         placeholder="이름을 입력하세요"
                         onChange={(e)=>setName(e.target.value)}/>
+                    </div>
+
+                    <div className="input_group">
+                        <label>전화번호</label>
+                        <input 
+                        type="text" 
+                        name={phone}
+                        className="phone_input" 
+                        placeholder="전화번호를 입력하세요"
+                        onChange={(e)=>setPhone(e.target.value)}/>
                     </div>
 
                     

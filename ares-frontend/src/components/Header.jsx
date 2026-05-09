@@ -39,30 +39,52 @@ function Header({user, setUser, isLogin, setIsLogin}) {
             
             <nav className={`header_nav ${isOpen ? "show" : ""}`}>
                 <ul>
-                    <li>
-                        <NavLink to="/status" 
-                        className={({ isActive }) => isActive ? "active" : ""}
-                        onClick={()=> setIsOpen(false)}
-                        >
-                            부상자 현황
-                        </NavLink>
-                    </li>
-                    <li>
-                        <NavLink to="/monitoring" 
-                        className={({ isActive }) => isActive ? "active" : ""}
-                        onClick={()=>setIsOpen(false)}
-                        >
-                            실시간 모니터링 및 로봇조종
-                        </NavLink>
-                    </li>
+                    {isLogin && userRole == "OPERATOR" &&(
+                        <>
+                            <li>
+                                <NavLink to="/status" 
+                                className={({ isActive }) => isActive ? "active" : ""}
+                                onClick={()=> setIsOpen(false)}
+                                >
+                                    부상자 현황
+                                </NavLink>
+                            </li>
+                            <li>
+                                <NavLink to="/monitoring" 
+                                className={({ isActive }) => isActive ? "active" : ""}
+                                onClick={()=>setIsOpen(false)}
+                                >
+                                    실시간 모니터링 및 로봇조종
+                                </NavLink>
+                            </li>
+                        </>
+                    )}
+                    
                     {isLogin && userRole == "ADMIN" && (
-                        <li>
-                            <NavLink to ="/adminlist"
-                            className={({isActive})=> isActive ? "active" : ""}
-                            onClick={()=>setIsOpen(false)}>
-                                관리자 설정
-                            </NavLink>
-                        </li>
+                        <>
+                            <li>
+                                <NavLink to ="/missionadd"
+                                className={({isActive})=> isActive ? "active" : ""}
+                                onClick={()=>setIsOpen(false)}>
+                                    미션 등록
+                                </NavLink>
+                            </li>
+                            <li>
+                                <NavLink to ="/robotadd"
+                                className={({isActive})=> isActive ? "active" : ""}
+                                onClick={()=>setIsOpen(false)}>
+                                    로봇 등록
+                                </NavLink>
+                            </li>
+                            <li>
+                                <NavLink to ="/adminlist"
+                                className={({isActive})=> isActive ? "active" : ""}
+                                onClick={()=>setIsOpen(false)}>
+                                    관리자 설정
+                                </NavLink>
+                            </li>
+                        </>
+                        
                     )}
 
                     <li className="mobile_buttons">

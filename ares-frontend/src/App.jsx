@@ -9,9 +9,13 @@ import Login from "./pages/Login";
 import Signup from "./pages/SignUp";
 import AuthSelect from "./pages/AuthSelect";
 import AdminList from "./pages/AdminList";
+import MissionAdd from "./pages/MissionAdd";
+import RobotAdd from "./pages/RobotAdd";
 
 function App() {
+  const userRole = localStorage.getItem("userRole");
   const [isLogin, setIsLogin] = useState(!!localStorage.getItem("token"));
+
 
   const [user, setUser] = useState(localStorage.getItem("username") || null);
   const [isLive, setIsLive] = useState(false); //현재 실시간 스트리밍 중 인지 확인하는 변수와 함수
@@ -33,8 +37,19 @@ function App() {
     <BrowserRouter> 
       <Header user={user} setUser={setUser} setIsLogin={setIsLogin} isLogin={isLogin}/>
 
+      
 
       <Routes>
+
+        <Route 
+          path="/missionadd" 
+          element={isLogin && userRole === "ADMIN" ? <MissionAdd /> : <Navigate to="/" />} 
+        />
+
+        <Route 
+          path="/robotadd" 
+          element={isLogin && userRole === "ADMIN" ? <RobotAdd /> : <Navigate to="/" />} 
+        />
 
         <Route path="/authselect" element={!isLogin ? <AuthSelect /> : <Navigate to="/" />} />
         <Route path="/signup" 
