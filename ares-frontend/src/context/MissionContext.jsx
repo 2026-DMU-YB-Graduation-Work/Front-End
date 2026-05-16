@@ -47,6 +47,19 @@ export function MissionProvider({ children }) {
     }));
   };
 
+  //구역삭제
+  const deleteZoneFromMission = (missionId, zoneId) => {
+  setMissions(prev => prev.map(mission => {
+    if (mission.id === missionId) {
+      return {
+        ...mission,
+        zones: mission.zones.filter(z => z.zoneId !== zoneId)
+      };
+    }
+    return mission;
+    }));
+  };
+
   // 운영자 및 로봇 배정
   const assignOperatorAndRobot = (missionId, zoneId, operatorName) => {
     setMissions(prev => prev.map(m => {
@@ -70,7 +83,8 @@ export function MissionProvider({ children }) {
       addMission, 
       deleteMission, 
       addZoneToMission, 
-      assignOperatorAndRobot 
+      assignOperatorAndRobot,
+      deleteZoneFromMission 
     }}>
       {children}
     </MissionContext.Provider>

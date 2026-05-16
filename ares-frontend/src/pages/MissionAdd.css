@@ -243,6 +243,13 @@
 .zone_add_btn:hover {
     background: #1e293b;
 }
+.zone_delete_mini_btn{
+    background: none;
+    border:none;
+    color: #ef4444;
+    margin-left: 6px;
+    font-size: 13px;
+}
 
 @media (max-width: 768px) {
     .mission_form {

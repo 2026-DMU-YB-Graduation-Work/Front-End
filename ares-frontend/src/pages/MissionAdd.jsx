@@ -12,7 +12,7 @@ function MissionAdd() {
 
     const [selectedMissionId, setSelectedMissionId] = useState(null);
 
-    const { missions, addMission, deleteMission, addZoneToMission } = useMissions();
+    const { missions, addMission, deleteMission, addZoneToMission, deleteZoneFromMission } = useMissions();
 
     //시, 도 변경
     const sidoChangeHandler=(e)=>{
@@ -60,9 +60,16 @@ function MissionAdd() {
         if(!zoneName.trim()) return alert("구역 이름을 입력해주세요.");
         addZoneToMission(missionId, zoneName);
     };
-    
+
     const cardSelectHandler = (id) => {
         setSelectedMissionId(selectedMissionId === id ? null : id);
+    };
+
+    //구역 삭제
+    const deleteZoneHandler = (missionId, zoneId) => {
+        if(window.confirm("이 구역을 삭제하시겠습니까?")) {
+            deleteZoneFromMission(missionId, zoneId);
+        }
     };
 
     return (
@@ -146,6 +153,13 @@ function MissionAdd() {
                                                 mission.zones.map(zone => (
                                                     <span className="zone_badge" key={zone.zoneId}>
                                                         {zone.name} {zone.operator ? `(${zone.operator})` : '(대기)'}
+                                                        <button 
+                                                                type="button" 
+                                                                onClick={() => deleteZoneHandler(mission.id, zone.zoneId)}
+                                                                className="zone_delete_mini_btn"
+                                                            >
+                                                                ×
+                                                            </button>
                                                     </span>
                                                 ))
                                             ):(
