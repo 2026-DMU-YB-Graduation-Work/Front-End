@@ -1,26 +1,55 @@
 import React, { useState } from 'react';
 import './MissionAdd.css';
+import { REGION_DATA } from '../components/RegionData';
 
 function MissionAdd() {
     const [missionText, setMissionText] = useState("");
+
+    const [selectSido, setSelectSido] = useState("");
+    const [selectGunGu, setSelectGunGu] = useState("");
+    const [selectDong, setSelectDong] = useState("");
+
     const [missions, setMissions] = useState([
-        { id: 1, text: "구로구, 고척돔 내부 화재발생", date: "2026. 05. 08" },
-        { id: 2, text: "송파구, 잠실역 근처 붕괴사고 발생", date: "2026. 05. 08" }
+        {id : 1, text: "[서울특별시 구로구 고척동] 내부 화재발생", date:"2026.5.8"},
+        {id : 2, text: "[서울특별시 송파구 잠실동] 잠실역 근처 붕괴사고 발생", date: "2026.5.9"}
     ]);
+
+    //시, 도 변경
+    const sidoChangeHandler=(e)=>{
+        setSelectSido(e.target.value);
+        setSelectGunGu("");
+        setSelectDong("");
+    };
+
+    //구, 군 변경
+    const gunguChangeHandler=(e)=>{
+        setSelectGunGu(e.target.value);
+        setSelectDong("");
+    };
 
     // 미션 등록
     const addMissionHandler = (e) => {
         e.preventDefault();
-        if (!missionText.trim()) return alert("미션 내용을 입력해주세요.");
+
+        if(!selectSido || !selectGunGu || ! selectDong){
+            return alert("지역(시/도, 구/군, 동)을 모두 선택해주세요.");
+        }
+        if (!missionText.trim()) return alert("사고 종류 및 상세 내용을 입력해주세요.");
+
+        const fullMissionText = `[${selectSido} ${selectGunGu} ${selectDong}] ${missionText}`;
 
         const newMission = {
             id: Date.now(),
-            text: missionText,
+            text: fullMissionText,
             date: new Date().toLocaleDateString()
         };
 
         setMissions([newMission, ...missions]); 
         setMissionText(""); 
+
+        setSelectSido("");
+        setSelectGunGu("");
+        setSelectDong("");
     };
 
     // 미션 삭제
@@ -39,6 +68,37 @@ function MissionAdd() {
 
             <div className="mission_input_section">
                 <form onSubmit={addMissionHandler} className="mission_form">
+
+                    <div className="region_select_group">
+                        <select value={selectSido} onChange={sidoChangeHandler} className='region_select'>
+                            <option value="">시/도 선택</option>
+                            {Object.keys(REGION_DATA).map(sido =>(
+                                <option key={sido} value={sido}>{sido}</option>
+                            ))}
+                        </select>
+                        <select 
+                            value={selectGunGu}
+                            onChange={gunguChangeHandler}
+                            disabled={!selectSido}
+                            className='region_select'
+                            >
+                                <option value="">구/군 선택</option>
+                                {selectSido && Object.keys(REGION_DATA[selectSido]).map(ungu => (
+                                    <option key={ungu} value={ungu}>{ungu}</option>
+                                ))}
+                            </select>
+                        <select
+                            value={selectDong}
+                            onChange={(e)=> setSelectDong(e.target.value)}
+                            disabled={!selectGunGu}
+                            className='region_select'
+                        >
+                            <option value="">동/읍/면 선택</option>
+                            {selectGunGu && REGION_DATA[selectSido][selectGunGu].map(dong => (
+                                <option key={dong} value={dong}>{dong}</option>
+                            ))}
+                        </select>
+                    </div>
                     <input 
                         type="text" 
                         value={missionText}

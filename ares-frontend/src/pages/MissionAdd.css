@@ -132,3 +132,55 @@
     border-radius: 20px;
     font-weight: 700;
 }
+
+/* --- 여기에 추가된 지역 선택(Region Select) CSS만 붙여넣으세요 --- */
+
+/* 셀렉트 박스들을 감싸는 그룹 (왼쪽 배치 및 간격 유지) */
+.region_select_group {
+    display: flex;
+    gap: 8px;
+    flex: 1; /* 인풋창과 균형을 맞추기 위한 비율 설정 */
+}
+
+/* 개별 셀렉트 박스 스타일 (기존 .mission_input 스타일과 통일감 유지) */
+.region_select {
+    flex: 1;
+    padding: 14px 16px; /* 기존 인풋창 높이와 일치 */
+    border: 1px solid #cbd5e1;
+    border-radius: 10px;
+    font-size: 15px;
+    color: #1e293b;
+    background-color: #ffffff;
+    outline: none;
+    cursor: pointer;
+    transition: border 0.2s, box-shadow 0.2s;
+}
+
+/* 포커스 되었을 때의 효과 (기존 인풋창과 동일) */
+.region_select:focus {
+    border-color: #3b82f6;
+    box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+}
+
+/* 아직 상위 지역이 선택되지 않아 비활성화되었을 때의 스타일 */
+.region_select:disabled {
+    background-color: #f8fafc;
+    color: #94a3b8;
+    border-color: #e2e8f0;
+    cursor: not-allowed;
+}
+
+/* 반응형 처리: 화면이 많이 좁아질 때 폼 요소들이 깨지지 않도록 정렬 */
+@media (max-width: 768px) {
+    .mission_form {
+        flex-direction: column;
+        gap: 10px;
+    }
+    .region_select_group {
+        width: 100%;
+    }
+    .mission_add_btn {
+        padding: 14px 0;
+        text-align: center;
+    }
+}
