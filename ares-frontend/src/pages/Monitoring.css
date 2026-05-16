@@ -37,7 +37,7 @@
     font-weight: 700;
   }
 
-  .mission_id_text {
+  .mission_id_text, .zone_id_text {
     font-size: 14px;
     color: #718096;
     font-weight: 500;

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import './MissionAdd.css';
-import { REGION_DATA } from '../components/RegionData';
+import { REGION_DATA } from '../context/RegionData';
+import { useMissions } from '../context/MissionContext';
 
 function MissionAdd() {
     const [missionText, setMissionText] = useState("");
@@ -11,10 +12,7 @@ function MissionAdd() {
 
     const [selectedMissionId, setSelectedMissionId] = useState(null);
 
-    const [missions, setMissions] = useState([
-        {id : 1, text: "[서울특별시 구로구 고척동] 내부 화재발생", date:"2026.5.8", zones:[]},
-        {id : 2, text: "[서울특별시 송파구 잠실동] 잠실역 근처 붕괴사고 발생", date: "2026.5.9", zones:[]}
-    ]);
+    const { missions, addMission, deleteMission, addZoneToMission } = useMissions();
 
     //시, 도 변경
     const sidoChangeHandler=(e)=>{
@@ -39,14 +37,8 @@ function MissionAdd() {
         if (!missionText.trim()) return alert("사고 종류 및 상세 내용을 입력해주세요.");
 
         const fullMissionText = `[${selectSido} ${selectGunGu} ${selectDong}] ${missionText}`;
+        addMission(fullMissionText);
 
-        const newMission = {
-            id: Date.now(),
-            text: fullMissionText,
-            date: new Date().toLocaleDateString()
-        };
-
-        setMissions([newMission, ...missions]); 
         setMissionText(""); 
 
         setSelectSido("");
@@ -55,29 +47,20 @@ function MissionAdd() {
     };
 
     // 미션 삭제
-    const deleteMission = (id, e) => {
+    const deleteMissionHandler = (id, e) => {
         e.stopPropagation();
         if(window.confirm("이 미션을 삭제하시겠습니까?")) {
-            setMissions(missions.filter(m => m.id !== id));
-            if(selectedMissionId === id) setSelectedMissionId(null);
+            deleteMission(id);
+            if(selectedMissionId === id) setSelectedMissionId(null);    
         }
     };
 
     //구역 추가
     const addZoneHandler=(missionId, zoneName)=>{
         if(!zoneName.trim()) return alert("구역 이름을 입력해주세요.");
-
-        setMissions(missions.map(mission=>{
-            if(mission.id===missionId){
-            return{
-                ...mission,
-                zones : [...mission.zones, {zoneId: Date.now(), name: zoneName, operator:null}]
-            };
-        }
-        return mission;
-        }));
+        addZoneToMission(missionId, zoneName);
     };
-
+    
     const cardSelectHandler = (id) => {
         setSelectedMissionId(selectedMissionId === id ? null : id);
     };
@@ -150,7 +133,7 @@ function MissionAdd() {
                                     >
                                 <div className="card_header">
                                     <span className="mission_date">{mission.date}</span>
-                                    <button onClick={() => deleteMission(mission.id,e)} className="delete_btn">×</button>
+                                    <button onClick={(e) => deleteMissionHandler(mission.id,e)} className="delete_btn">×</button>
                                 </div>
                                 <p className="card_text">{mission.text}</p>
 

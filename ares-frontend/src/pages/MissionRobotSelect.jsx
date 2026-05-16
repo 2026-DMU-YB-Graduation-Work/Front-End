@@ -1,36 +1,21 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import './MissionRobotSelect.css';
+import { useMissions } from '../context/MissionContext';
 
 function MissionRobotSelect({ setSelection }) {
   const navigate = useNavigate();
   const [step, setStep] = useState(1);
   const [localSelection, setLocalSelection] = useState({ missionId: null, zoneId:null, robotId: null });
 
-  const missions = [
-    { id: 'M001', 
-      text: '[서울특별시 구로구 고척동] 내부 화재발생',
-      zones:[
-        {zoneId : 'Z001', name:'A구역 지하 1층 주차장', operator: null},
-        {zoneId : 'Z002', name:'B구역 고척돔 내부 1번 입구', operator: null},
-        {zoneId : 'Z003', name:'C구역 외곽 북문 진입로', operator: null}
-      ]
-    },
-    { id: 'M002', 
-      text: '[서울특별시 송파구 잠실동] 잠실역 근처 붕괴사고 발생',
-      zones:[
-        { zoneId: 'Z004', name: '1번 출구 지하 상가 계단', operator: null },
-        { zoneId: 'Z005', name: '역내 대합실 환기구 구역', operator: null }
-      ]
-    }
-  ];
+  const { missions, assignOperatorAndRobot } = useMissions();
 
   const robots = [
     { id: 'R-ARES-01', name: 'ARES-01', status: 'Standby' },
     { id: 'R-ARES-02', name: 'ARES-02', status: 'Standby' },
   ];
 
-  const selectedMission = missions.find(m => m.id === localSelection.missionId);
+  const selectedMission = missions.find(m => Number(m.id) === Number(localSelection.missionId));
 
   const selectHandler = (key, value) => {
     const updated = { ...localSelection, [key]: value };
@@ -41,6 +26,11 @@ function MissionRobotSelect({ setSelection }) {
         setStep(3);
     } else{
         setSelection(updated);
+
+        if (assignOperatorAndRobot) {
+          const currentOperator = localStorage.getItem("username") || "현장 운영자";
+          assignOperatorAndRobot(updated.missionId, updated.zoneId, currentOperator);        
+        }
         alert("미션, 구역 및 투입 로봇 배정이 완료되었습니다!")
         navigate('/');
     }
