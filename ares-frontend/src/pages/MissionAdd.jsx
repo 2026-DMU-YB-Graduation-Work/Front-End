@@ -9,9 +9,11 @@ function MissionAdd() {
     const [selectGunGu, setSelectGunGu] = useState("");
     const [selectDong, setSelectDong] = useState("");
 
+    const [selectedMissionId, setSelectedMissionId] = useState(null);
+
     const [missions, setMissions] = useState([
-        {id : 1, text: "[서울특별시 구로구 고척동] 내부 화재발생", date:"2026.5.8"},
-        {id : 2, text: "[서울특별시 송파구 잠실동] 잠실역 근처 붕괴사고 발생", date: "2026.5.9"}
+        {id : 1, text: "[서울특별시 구로구 고척동] 내부 화재발생", date:"2026.5.8", zones:[]},
+        {id : 2, text: "[서울특별시 송파구 잠실동] 잠실역 근처 붕괴사고 발생", date: "2026.5.9", zones:[]}
     ]);
 
     //시, 도 변경
@@ -53,10 +55,31 @@ function MissionAdd() {
     };
 
     // 미션 삭제
-    const deleteMission = (id) => {
+    const deleteMission = (id, e) => {
+        e.stopPropagation();
         if(window.confirm("이 미션을 삭제하시겠습니까?")) {
             setMissions(missions.filter(m => m.id !== id));
+            if(selectedMissionId === id) setSelectedMissionId(null);
         }
+    };
+
+    //구역 추가
+    const addZoneHandler=(missionId, zoneName)=>{
+        if(!zoneName.trim()) return alert("구역 이름을 입력해주세요.");
+
+        setMissions(missions.map(mission=>{
+            if(mission.id===missionId){
+            return{
+                ...mission,
+                zones : [...mission.zones, {zoneId: Date.now(), name: zoneName, operator:null}]
+            };
+        }
+        return mission;
+        }));
+    };
+
+    const cardSelectHandler = (id) => {
+        setSelectedMissionId(selectedMissionId === id ? null : id);
     };
 
     return (
@@ -114,18 +137,62 @@ function MissionAdd() {
                 <h3>현재 미션 목록 <span className="mission_count">{missions.length}</span></h3>
                 <div className="mission_grid">
                     {missions.length > 0 ? (
-                        missions.map((mission) => (
-                            <div key={mission.id} className="mission_card">
+                        missions.map((mission) => {
+
+                            const isSelected = selectedMissionId === mission.id;
+
+                            return(
+                                <div 
+                                    key={mission.id} 
+                                    className={`mission_card ${isSelected ? 'selected' : ''}`}
+                                    onClick={()=>cardSelectHandler(mission.id)}
+                                    style={{cursor:'pointer'}}
+                                    >
                                 <div className="card_header">
                                     <span className="mission_date">{mission.date}</span>
-                                    <button onClick={() => deleteMission(mission.id)} className="delete_btn">×</button>
+                                    <button onClick={() => deleteMission(mission.id,e)} className="delete_btn">×</button>
                                 </div>
                                 <p className="card_text">{mission.text}</p>
+
+                                {isSelected &&(
+                                    <div className="card_zone_section" onClick={(e)=>e.stopPropagation()}>
+                                        <h4>미션 구역 설정</h4>
+
+                                        <div className="zone_badge_list">
+                                            {mission.zones && mission.zones.length > 0 ? (
+                                                mission.zones.map(zone => (
+                                                    <span className="zone_badge" key={zone.zoneId}>
+                                                        {zone.name} {zone.operator ? `(${zone.operator})` : '(대기)'}
+                                                    </span>
+                                                ))
+                                            ):(
+                                                <p className="no_zone_text">설정된 구역이 없습니다.</p>
+                                            )}
+                                        </div>
+
+                                        <form onSubmit={(e)=>{
+                                            e.preventDefault();
+                                            addZoneHandler(mission.id, e.target.zoneInput.value);
+                                            e.target.zoneInput.value = "";
+                                        }} className='zone_add_form'>
+                                            <input
+                                                type='text'
+                                                name='zoneInput'
+                                                placeholder='예 : A구역 지하 1층 외곽 로비'
+                                                className='zone_input'
+                                            />
+                                            <button type='submit' className='zone_add_btn'>설정</button>
+                                        </form>
+                                    </div>
+                                )}
                                 <div className="card_footer">
-                                    <span className="status_badge">진행 대기</span>
+                                    <span className="status_badge">
+                                        {mission.zones.length > 0 ? `구역 ${mission.zones.length}개 설정됨` : "구역 설정 대기"}
+                                    </span>
                                 </div>
                             </div>
-                        ))
+                            );         
+                        })
                     ) : (
                         <div className="no_mission">등록된 미션이 없습니다.</div>
                     )}
