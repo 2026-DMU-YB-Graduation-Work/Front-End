@@ -14,6 +14,10 @@ function MissionAdd() {
 
     const { missions, addMission, deleteMission, addZoneToMission, deleteZoneFromMission } = useMissions();
 
+    //진행중인 미션, 완료된 미션 분리
+    const activeMissions = missions ? missions.filter(m => m.status != "완료") : [];
+    const completedMissions = missions ? missions.filter(m=>m.status == "완료") : [];
+
     //시, 도 변경
     const sidoChangeHandler=(e)=>{
         setSelectSido(e.target.value);
@@ -55,10 +59,18 @@ function MissionAdd() {
         }
     };
 
+    //미션 완료
+    const completeMissionHandler=(id, e)=>{
+        e.stopPropagation();
+        if(window.confirm("미션을 끝내시겠습니까?")){
+            completeMission(id);
+        }
+    }
+
     //구역 추가
     const addZoneHandler=(missionId, zoneName)=>{
         if(!zoneName.trim()) return alert("구역 이름을 입력해주세요.");
-        addZoneToMission(missionId, zoneName);
+        addZoneToMission(Number(missionId), zoneName);
     };
 
     const cardSelectHandler = (id) => {
@@ -129,7 +141,7 @@ function MissionAdd() {
                     {missions.length > 0 ? (
                         missions.map((mission) => {
 
-                            const isSelected = selectedMissionId === mission.id;
+                            const isSelected = Number(selectedMissionId) === Number(mission.id);
 
                             return(
                                 <div 
@@ -140,11 +152,11 @@ function MissionAdd() {
                                     >
                                 <div className="card_header">
                                     <span className="mission_date">{mission.date}</span>
-                                    <button onClick={(e) => deleteMissionHandler(mission.id,e)} className="delete_btn">×</button>
+                                    <button onClick={(e) => deleteMissionHandler(mission.id, e)} className="delete_btn">×</button>
                                 </div>
                                 <p className="card_text">{mission.text}</p>
 
-                                {isSelected &&(
+                                  {   isSelected &&(
                                     <div className="card_zone_section" onClick={(e)=>e.stopPropagation()}>
                                         <h4>미션 구역 설정</h4>
 
@@ -182,16 +194,51 @@ function MissionAdd() {
                                         </form>
                                     </div>
                                 )}
-                                <div className="card_footer">
-                                    <span className="status_badge">
-                                        {mission.zones.length > 0 ? `구역 ${mission.zones.length}개 설정됨` : "구역 설정 대기"}
-                                    </span>
-                                </div>
+                                <div className="card_footer" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                        <span className="status_badge">
+                                            {mission.zones && mission.zones.length > 0 ? `구역 ${mission.zones.length}개 설정됨` : "구역 설정 대기"}
+                                        </span>
+                                        
+                                        <span className={`state_tag ${mission.status}`} style={{
+                                            fontSize: '11px', fontWeight: 'bold', padding: '3px 8px', borderRadius: '12px',
+                                            backgroundColor: mission.status === '진행중' ? '#eff6ff' : mission.status === '완료' ? '#f1f5f9' : '#fff7ed',
+                                            color: mission.status === '진행중' ? '#2563eb' : mission.status === '완료' ? '#64748b' : '#ea580c',
+                                            border: `1px solid ${mission.status === '진행중' ? '#bfdbfe' : mission.status === '완료' ? '#cbd5e1' : '#ffedd5'}`
+                                        }}>
+                                            {mission.status || "대기중"}
+                                        </span>
+                                    </div>
                             </div>
                             );         
                         })
                     ) : (
                         <div className="no_mission">등록된 미션이 없습니다.</div>
+                    )}
+                </div>
+            </div>
+            <hr className="section_divider" />
+
+            <div className="mission_list completed_list">
+                <h3>완료된 미션 이력 <span className="mission_count complete">{completedMissions.length}</span></h3>
+                <div className="mission_grid">
+                    {completedMissions.length > 0 ? (
+                        completedMissions.map((mission) => {
+                            return (
+                                <div key={mission.id} className="mission_card completed_card">
+                                    <div className="card_header">
+                                        <span className="mission_date">{mission.date}</span>
+                                        <button onClick={(e) => deleteMissionHandler(mission.id, e)} className="delete_btn">×</button>
+                                    </div>
+                                    <p className="card_text">{mission.text}</p>
+                                    <div className="card_footer">
+                                        <span className="status_badge">상황 종료됨</span>
+                                        <span className="state_tag 완료">완료</span>
+                                    </div>
+                                </div>
+                            );
+                        })
+                    ) : (
+                        <div className="no_mission">이전 완료 이력이 존재하지 않습니다.</div>
                     )}
                 </div>
             </div>

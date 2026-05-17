@@ -21,7 +21,7 @@ function Monitoring({ isLive, startStream, stopStream, selection, resetSelection
     battery: 0
   });
 
-  const {missions} = useMissions();
+  const {missions, assignOperatorAndRobot} = useMissions();
 
   const currentMission = missions.find(m => m.id === selection.missionId || m.id === Number(selection.missionId));
   const currentZone = currentMission?.zones?.find(z => z.zoneId === selection.zoneId || z.zoneId === Number(selection.zoneId));
@@ -86,6 +86,14 @@ function Monitoring({ isLive, startStream, stopStream, selection, resetSelection
   //로봇 연결종료
   const stopStreamHandler = () => {
     if (window.confirm("로봇과의 연결을 종료하고 미션을 마칩니다. 계속하시겠습니까?")) {
+      
+      //미션 상태 완료로 업데이트
+      if(selection?.missionId && selection?.zoneId){
+        assignOperatorAndRobot(selection.missionId, selection.zoneId, null);
+      }
+      sessionStorage.removeItem('current_selection');
+      sessionStorage.removeItem('temp_select_step');
+
       stopStream(); 
       resetSelection(); 
       navigate('/select'); 

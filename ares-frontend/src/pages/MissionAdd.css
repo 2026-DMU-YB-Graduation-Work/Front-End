@@ -251,6 +251,38 @@
     font-size: 13px;
 }
 
+.section_divider {
+  margin: 40px 0;
+  border: none;
+  border-top: 1px dashed #cbd5e1;
+}
+
+.mission_card.completed_card {
+  opacity: 0.6;
+  background-color: #f8fafc;
+  border: 1px solid #e2e8f0;
+}
+
+.mission_card.completed_card .card_header .mission_date {
+  color: #94a3b8;
+}
+
+.mission_card.completed_card .card_text {
+  text-decoration: line-through;
+  color: #94a3b8;
+}
+
+.mission_card.completed_card .card_footer .status_badge {
+  color: #94a3b8;
+}
+
+.state_tag.완료 {
+  background-color: #f1f5f9;
+  color: #64748b;
+  border: 1px solid #cbd5e1;
+}
+
+
 @media (max-width: 768px) {
     .mission_form {
         flex-direction: column;
