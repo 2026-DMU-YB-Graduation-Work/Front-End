@@ -2,7 +2,6 @@ import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import './Main.css';
 import PatientList from '../components/PatientList';
-import { useMissions } from '../context/MissionContext';
 
 function Main({ isLive, selection, user }) {
   const PI_IP = "172.16.101.161"; 
@@ -11,10 +10,11 @@ function Main({ isLive, selection, user }) {
   const [selectedVictim, setSelectedVictim] = useState(null);
   const [currentTime, setCurrentTime] = useState(new Date().toLocaleTimeString());
 
-  const { missions } = useMissions();
-
-  const currentMission = missions.find(m => m.id === selection.missionId || m.id === Number(selection.missionId));
-  const currentZone = currentMission?.zones?.find(z => z.zoneId === selection.zoneId || z.zoneId === Number(selection.zoneId));
+  const missionMap = {
+    'M001': '구로구 - 고척돔 화재 발생',
+    'M002': '송파구 - 잠실역 붕괴 사고',
+    'M003': '강남구 - 역삼동 침수 피해'
+  };
 
   useEffect(() => {
     const timer = setInterval(() => setCurrentTime(new Date().toLocaleTimeString()), 1000);
@@ -94,19 +94,13 @@ function Main({ isLive, selection, user }) {
           <div className="mission_meta">
             <span className="mission_label">CURRENT MISSION</span>
             <h1 className="mission_title">
-              {currentMission ? currentMission.text : "미션 정보 없음"}
+              {missionMap[selection.missionId] || "미션 정보 없음"}
             </h1>
           </div>
           <div className="mission_stats">
             <div className="info_item">
               <span className="info_label">OPERATOR</span>
               <span className="info_value">{user}</span>
-            </div>
-            <div className="info_item">
-              <span className="info_label">ASSIGNED ZONE</span>
-              <span className="info_value text_green" style={{ color: '#22c55e', fontWeight: '700' }}>
-                {currentZone ? currentZone.name : "구역 정보 없음"}
-              </span>
             </div>
             <div className="info_item">
               <span className="info_label">ROBOT ID</span>

@@ -21,7 +21,7 @@ function AdminList() {
             return;
         }
 
-        fetch("http://localhost:8080/api/auth/users", {
+        fetch("http://localhost:8086/api/admin/users/pending", {
             headers: { "Authorization": `Bearer ${localStorage.getItem("token")}` }
         })
         .then(res => res.json())
