@@ -13,6 +13,7 @@ import MissionAdd from "./pages/MissionAdd";
 import RobotAdd from "./pages/RobotAdd";
 import MissionRobotSelect from "./pages/MissionRobotSelect";
 import { MissionProvider } from "./context/MissionContext";
+import AdminControl from "./pages/AdminControl";
 
 function App() {
   const userRole = localStorage.getItem("userRole");
@@ -114,6 +115,21 @@ function App() {
 
           <Route path="/adminlist" 
                 element={isLogin ? <AdminList /> : <Navigate to="/login" />}/>
+        
+        <Route 
+          path="/admin/control" 
+          element={
+            isLogin ? (
+              userRole === "ADMIN" ? (
+                <AdminControl />
+              ) : (
+                <Navigate to="/" /> // 일반 대원이 접근하면 메인으로 튕겨냄
+              )
+            ) : (
+              <Navigate to="/login" /> // 로그인 안 했으면 로그인 창으로 튕겨냄
+            )
+          } 
+        />
         </Routes>
         <Footer />
       </BrowserRouter>
