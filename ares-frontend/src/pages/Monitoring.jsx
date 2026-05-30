@@ -4,6 +4,7 @@ import SockJs from 'sockjs-client';
 import {Stomp} from '@stomp/stompjs';
 import RobotController from '../components/RobotController';
 import { useNavigate } from 'react-router-dom';
+import { useMissions } from '../context/MissionContext';
 
 function Monitoring({ isLive, startStream, stopStream, selection, resetSelection }) {
   const navigate = useNavigate();
@@ -20,6 +21,11 @@ function Monitoring({ isLive, startStream, stopStream, selection, resetSelection
     gasLevel: 0,
     battery: 0
   });
+
+  const {missions, assignOperatorAndRobot} = useMissions();
+
+  const currentMission = missions.find(m => m.id === selection.missionId || m.id === Number(selection.missionId));
+  const currentZone = currentMission?.zones?.find(z => z.zoneId === selection.zoneId || z.zoneId === Number(selection.zoneId));
 
 
   // 시계 업데이트 및 ESC 키 감지
@@ -87,15 +93,18 @@ function Monitoring({ isLive, startStream, stopStream, selection, resetSelection
     setIsFull(!isFull);
   };
 
-    const missionMap = {
-    'M001': '구로구 - 고척돔 화재 발생',
-    'M002': '송파구 - 잠실역 붕괴 사고',
-    'M003': '강남구 - 역삼동 침수 피해'
-  };
 
   //로봇 연결종료
   const stopStreamHandler = () => {
     if (window.confirm("로봇과의 연결을 종료하고 미션을 마칩니다. 계속하시겠습니까?")) {
+      
+       //미션 상태 완료로 업데이트
+      if(selection?.missionId && selection?.zoneId){
+        assignOperatorAndRobot(selection.missionId, selection.zoneId, null);
+      }
+      sessionStorage.removeItem('current_selection');
+      sessionStorage.removeItem('temp_select_step');
+      
       stopStream(); 
       resetSelection(); 
       navigate('/select'); 
@@ -110,7 +119,12 @@ function Monitoring({ isLive, startStream, stopStream, selection, resetSelection
         <div className="monitoring_status_header">
           <div className="status_info_left">
             <h2 className="unit_id_text">ROBOT : {selection?.robotId}</h2>
-            <span className="mission_id_text"> | MISSION : {missionMap[selection.missionId] || "미션 정보 없음"}</span>
+            <span className="mission_id_text"> 
+              | MISSION : {currentMission ? currentMission.text : "미션 정보 없음"}
+            </span>
+            <span className="zone_id_text"> 
+              | ZONE : {currentZone ? currentZone.name : "구역 정보 없음"}
+            </span>
           </div>
           <div className="status_control_right">
             <button onClick={stopStreamHandler} className="terminate_btn">

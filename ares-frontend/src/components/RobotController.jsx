@@ -15,7 +15,7 @@ const RobotController = ({ robotId }) => {
                 `http://localhost:8086/api/robots/${robotId}/command/move`, 
                 { gait: gait },
                 {
-
+                    // 2. 헤더에 JWT 토큰 실어주기
                     headers: {
                         Authorization: `Bearer ${token}`
                     }

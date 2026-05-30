@@ -23,7 +23,7 @@ function Header({user, setUser, isLogin, setIsLogin}) {
         }
     };
 
-    const toggleMenu = () => setIsOpen(!isMenuOpen);
+    const toggleMenu = () => setIsOpen(!isOpen);
 
    
 
@@ -63,6 +63,13 @@ function Header({user, setUser, isLogin, setIsLogin}) {
                     {isLogin && userRole == "ADMIN" && (
                         <>
                             <li>
+                                <NavLink to="/admin/control"
+                                className={({ isActive }) => isActive ? "active" : ""}
+                                onClick={() => setIsOpen(false)}>
+                                    관제 대시보드
+                                </NavLink>
+                            </li>
+                            <li>
                                 <NavLink to ="/missionadd"
                                 className={({isActive})=> isActive ? "active" : ""}
                                 onClick={()=>setIsOpen(false)}>
@@ -93,7 +100,10 @@ function Header({user, setUser, isLogin, setIsLogin}) {
                             onClick={logoutHandler} className="header_logout_btn"
                             >로그아웃</button>
                         ) : (
-                            <Link to ="/authselect" onClick={()=> setIsOpen(false)}>로그인</Link>
+                            <div className="auth_button_group">
+                                <Link to="/login" onClick={() => setIsOpen(false)} className="header_login_btn">로그인</Link>
+                                <Link to="/signup" onClick={() => setIsOpen(false)} className="header_signup_btn">회원가입</Link>
+                            </div>
                         )}
                     </li>
                 </ul>
@@ -110,7 +120,10 @@ function Header({user, setUser, isLogin, setIsLogin}) {
                         </button>
                     </div>
                 ) : (
-                    <Link to="/login" className="header_login_btn">로그인</Link>
+                    <div className="auth_button_group">
+                        <Link to="/login" className="header_login_btn">로그인</Link>
+                        <Link to="/signup" className="header_signup_btn">회원가입</Link>
+                    </div>
                 )}
             </div>
         </header>

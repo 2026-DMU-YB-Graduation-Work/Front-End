@@ -161,3 +161,30 @@
 .approve_btn:active {
     transform: translateY(0);
 }
+
+.action_btn_group {
+    display: flex;
+    gap: 8px;
+    justify-content: center;
+}
+
+.reject_btn {
+    background-color: #dc3545;
+    color: white;
+    border: none;
+    padding: 6px 15px;
+    border-radius: 8px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.reject_btn:hover {
+    background-color: #0056b3;
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(0, 123, 255, 0.3);
+}
+
+.reject_btn:active {
+    transform: translateY(0);
+}

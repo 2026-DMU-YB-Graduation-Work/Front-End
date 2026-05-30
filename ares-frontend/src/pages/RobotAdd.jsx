@@ -1,35 +1,80 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import './RobotAdd.css'; 
 
 function RobotAdd() {
     const [robotKey, setRobotKey] = useState("");
+    const [robots, setRobots] = useState([]); 
     
-    const [robots, setRobots] = useState([
-        { id: 1, robot_key: "ARES-01", status: "온라인", last_seen_at: "2026-05-09 10:30" },
-        { id: 2, robot_key: "ARES-02", status: "오프라인", last_seen_at: "2026-05-08 22:15" }
-    ]);
+    const API_BASE_URL = "http://localhost:8086/api/robots"; 
+
+    useEffect(() => {
+        fetchRobots();
+    }, []);
+
+    const getAuthHeader = () => {
+        const token = localStorage.getItem("token");
+        return token ? { "Authorization": `Bearer ${token}` } : {};
+    };
+
+    const fetchRobots = () => {
+        fetch(API_BASE_URL, {
+            method: "GET",
+            headers: {
+                ...getAuthHeader()
+            }
+        })
+        .then(res => {
+            if (!res.ok) throw new Error(`HTTP 에러! 상태코드: ${res.status}`);
+            return res.json();
+        })
+        .then(data => setRobots(data))
+        .catch(err => console.error("로봇 목록 로드 실패:", err));
+    };
 
     // 로봇 등록 
     const addRobotHandler = (e) => {
         e.preventDefault();
         if (!robotKey.trim()) return alert("로봇 고유 Key를 입력해주세요.");
-
-        // 가짜 데이터
-        const newRobot = {
-            id: robots.length > 0 ? Math.max(...robots.map(r => r.id)) + 1 : 1,
-            robot_key: robotKey,
-            status: "온라인",
-            last_seen_at: new Date().toLocaleString()
-        };
-
-        setRobots([newRobot, ...robots]);
-        setRobotKey(""); 
+        
+        fetch(API_BASE_URL, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                ...getAuthHeader()
+            },
+            body: JSON.stringify({ robotKey: robotKey }) 
+        })
+        .then(async res => {
+            if (res.ok) {
+                const newRobot = await res.json();
+                setRobots([newRobot, ...robots]); // 새 로봇 추가
+                setRobotKey(""); 
+            } else {
+                const errorMsg = await res.text();
+                alert(errorMsg || "등록 실패");
+            }
+        })
+        .catch(err => console.error("로봇 등록 에러:", err));
     };
 
     // 로봇 삭제
     const deleteRobot = (id) => {
         if (window.confirm("이 로봇을 목록에서 제거하시겠습니까?")) {
-            setRobots(robots.filter(robot => robot.id !== id));
+            fetch(`${API_BASE_URL}/${id}`, {
+                method: 'DELETE',
+                headers: {
+                    ...getAuthHeader() 
+                }
+            })
+            .then(res => {
+                if (res.ok) {
+                    setRobots(robots.filter(robot => robot.id !== id));
+                    alert("로봇이 성공적으로 제거되었습니다.");
+                } else {
+                    alert("삭제에 실패했습니다.");
+                }
+            })
+            .catch(err => console.error("로봇 삭제 에러:", err));
         }
     };
 
@@ -48,7 +93,7 @@ function RobotAdd() {
                         type="text" 
                         value={robotKey}
                         onChange={(e) => setRobotKey(e.target.value)}
-                        placeholder="예: ARES-003"
+                        placeholder="예: ARES-001"
                         className="robot_input"
                     />
                     
