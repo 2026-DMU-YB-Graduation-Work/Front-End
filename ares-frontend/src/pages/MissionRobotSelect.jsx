@@ -19,7 +19,7 @@ function MissionRobotSelect({ setSelection }) {
     }
   };
   const [step, setStep] = useState(1);
-
+  
   const [localSelection, setLocalSelection] = useState(()=>{
     const saved = getSessionValue('temp_select_step');
     return saved ? saved : { missionId: null, zoneId: null, robotId: null };
@@ -32,7 +32,7 @@ function MissionRobotSelect({ setSelection }) {
     }
     
   },[localSelection, step]);
-  
+
 
   const robots = [
     { id: 'R-ARES-01', name: 'ARES-01', status: 'Standby' },
@@ -52,13 +52,13 @@ function MissionRobotSelect({ setSelection }) {
         setStep(3);
     } else{
         setSelection(updated);
-
+        
         sessionStorage.setItem("current_selection", JSON.stringify(updated));
 
         if (assignOperatorAndRobot) {
+          const currentOperator = localStorage.getItem("username") || "현장 운영자";
           assignOperatorAndRobot(updated.missionId, updated.zoneId, currentOperator);        
         }
-        
         sessionStorage.removeItem('temp_select_step');
         alert("미션, 구역 및 투입 로봇 배정이 완료되었습니다!");
         navigate('/');
@@ -89,8 +89,8 @@ function MissionRobotSelect({ setSelection }) {
         <span className="arrow">→</span>
         <span className={step === 3 ? 'active' : ''}>3. 로봇 선택</span>
       </div>
-      
-      
+
+
       {step === 1 && (
         <section className="mission_section">
           <h2 className="section_title">현장 미션 선택</h2>

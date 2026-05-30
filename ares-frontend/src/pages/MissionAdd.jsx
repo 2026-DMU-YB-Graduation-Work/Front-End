@@ -14,7 +14,7 @@ function MissionAdd() {
 
     const { missions, addMission, deleteMission, addZoneToMission, deleteZoneFromMission } = useMissions();
 
-    //진행중인 미션, 완료된 미션 분리
+     //진행중인 미션, 완료된 미션 분리
     const activeMissions = missions ? missions.filter(m => m.status != "완료") : [];
     const completedMissions = missions ? missions.filter(m=>m.status == "완료") : [];
 
@@ -55,7 +55,7 @@ function MissionAdd() {
         e.stopPropagation();
         if(window.confirm("이 미션을 삭제하시겠습니까?")) {
             deleteMission(id);
-            if(selectedMissionId === id) setSelectedMissionId(null);    
+            if(selectedMissionId === id) setSelectedMissionId(null);
         }
     };
 
@@ -156,7 +156,7 @@ function MissionAdd() {
                                 </div>
                                 <p className="card_text">{mission.text}</p>
 
-                                  {   isSelected &&(
+                                {   isSelected &&(
                                     <div className="card_zone_section" onClick={(e)=>e.stopPropagation()}>
                                         <h4>미션 구역 설정</h4>
 

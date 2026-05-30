@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import './Monitoring.css';
 import SockJs from 'sockjs-client';
 import {Stomp} from '@stomp/stompjs';
+import RobotController from '../components/RobotController';
 import { useNavigate } from 'react-router-dom';
 import { useMissions } from '../context/MissionContext';
 
@@ -27,7 +28,6 @@ function Monitoring({ isLive, startStream, stopStream, selection, resetSelection
   const currentZone = currentMission?.zones?.find(z => z.zoneId === selection.zoneId || z.zoneId === Number(selection.zoneId));
 
 
-
   // 시계 업데이트 및 ESC 키 감지
   useEffect(() => {
     // 1. 시계 타이머 설정
@@ -44,7 +44,7 @@ function Monitoring({ isLive, startStream, stopStream, selection, resetSelection
 
     window.addEventListener('keydown', handleEsc);
 
-    const socket = new SockJs('http://localhost:8080/ws');
+    const socket = new SockJs('http://localhost:8086/ws');
     const stompClient = Stomp.over(socket);
 
     stompClient.connect({}, (frame)=>{
@@ -56,15 +56,26 @@ function Monitoring({ isLive, startStream, stopStream, selection, resetSelection
 
         setSensorData((prev)=>({
           ...prev,
-          temperature: data.thermalMaxTemp ?? prev.temperature,
-          sound: data.soundLevel ?? prev.sound, 
-          gasLevel: data.gasLevel ?? prev.gasLevel,
-          battery:data.batteryLevel ?? prev.battery
-          
+          temperature: data.temperature ?? prev.temperature,
+//          sound: data.soundLevel ?? prev.sound, 
+          humidity: data.humidity ?? prev.humidity,
+          gasLevel: data.gas?.level ?? prev.gasLevel,
+//          battery:data.batteryLevel ?? prev.battery
+          posX: data.position?.posX ?? prev.posX,
+          posY: data.position?.posY ?? prev.posY,
+          heading: data.position?.heading ?? prev.heading
 
         }));
       });
 
+      // stompClient.subscribe('/topic/robot/status/robot-01', (message)=>{
+      //   console.log("배터리 : ", JSON.parse(message.body));
+      //   const batteryData = JSON.parse(message.body);
+      //   setSensorData((prev)=>({
+      //     ...prev,
+      //     battery: batteryData.batteryLevel ?? prev.battery
+      //   }));
+      // });
 
     }, (error=>{
       console.error('STOMP error: '+error);
@@ -82,28 +93,27 @@ function Monitoring({ isLive, startStream, stopStream, selection, resetSelection
     setIsFull(!isFull);
   };
 
-  
+
   //로봇 연결종료
   const stopStreamHandler = () => {
     if (window.confirm("로봇과의 연결을 종료하고 미션을 마칩니다. 계속하시겠습니까?")) {
       
-      //미션 상태 완료로 업데이트
+       //미션 상태 완료로 업데이트
       if(selection?.missionId && selection?.zoneId){
         assignOperatorAndRobot(selection.missionId, selection.zoneId, null);
       }
       sessionStorage.removeItem('current_selection');
       sessionStorage.removeItem('temp_select_step');
-
+      
       stopStream(); 
       resetSelection(); 
       navigate('/select'); 
     }
   };
 
-  
-
   return (
     <div className="monitoring_container">
+      <RobotController robotId="ARES-TEST" />
       <div className="monitoring_wrapper">
 
         <div className="monitoring_status_header">
@@ -122,6 +132,7 @@ function Monitoring({ isLive, startStream, stopStream, selection, resetSelection
             </button>
           </div>
         </div>
+
 
         <div className="top_row">
           <div className={`video_main ${isFull ? 'fullscreen' : ''}`}>
@@ -188,8 +199,8 @@ function Monitoring({ isLive, startStream, stopStream, selection, resetSelection
                 <strong>{(sensorData.temperature || 0).toFixed(1)}°C</strong>
               </div>
               <div className="sensor_item">
-                <span>소리</span>
-                <strong>{(sensorData.sound || 0).toFixed(1)}dB</strong>
+                <span>습도</span>
+                <strong>{(sensorData.humidity || 0).toFixed(1)}%</strong>
               </div>
               <div className="sensor_item">
                 <span>가스농도</span>
@@ -245,7 +256,7 @@ function Monitoring({ isLive, startStream, stopStream, selection, resetSelection
               </span>
             </div>
             <div className="info_list">
-              <div className="info-item"><span>현재 위치</span><strong>37.656, 156.33</strong></div>
+              <div className="info-item"><span>현재 위치</span><strong>{sensorData.posX}, {sensorData.posY}</strong></div>
               <div className="info-item"><span>이동 속도</span><strong>{isLive ? "0.8 m/s" : "0 m/s"}</strong></div>
               <div className="info-item"><span>탐색 모드</span><strong>수동 제어 (Flask)</strong></div>
             </div>
