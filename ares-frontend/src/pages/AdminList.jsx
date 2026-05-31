@@ -6,11 +6,21 @@ function AdminList() {
     const navigate = useNavigate();
     const [users, setUsers] = useState([]); 
     const [activeTab, setActiveTab] = useState("PENDING"); 
+    const [showRejectModal, setShowRejectModal] = useState(false);
+    const [selectedUserId, setSelectedUserId] = useState(null);
+    const [selectedUsername, setSelectedUsername] = useState("");
+    const [rejectReason, setRejectReason] = useState("");
 
     const userRole = localStorage.getItem("userRole");
     const token = localStorage.getItem("token");
     const API_BASE_URL = "http://localhost:8086/api/admin/users";
 
+    const rejectReasons = [
+        "미등록 직원",
+        "존재하는 계정",
+        "시스템 접근 권한 없음",
+        "등록 정보 불일치"
+    ];
 
     const fetchAllUsers = () => {
         fetch(API_BASE_URL, {
@@ -39,8 +49,8 @@ function AdminList() {
     if (userRole !== "ADMIN") return null;
 
     // 승인 처리 
-    const approveHandler = (userId) => {
-        if (window.confirm(`${userId}번 사용자의 가입을 승인하시겠습니까?`)) {
+    const approveHandler = (userId, username) => {
+        if (window.confirm(`${username}님 사용자의 가입을 승인하시겠습니까?`)) {
             fetch(`${API_BASE_URL}/${userId}/approve`, {
                 method: "POST",
                 headers: { "Authorization": `Bearer ${token}` }
@@ -57,23 +67,34 @@ function AdminList() {
         }
     };
 
-    // 거절 처리 
-    const rejectHandler = (userId) => {
-        if (window.confirm(`${userId}번 사용자의 가입을 거절하시겠습니까?`)) {
-            fetch(`${API_BASE_URL}/${userId}/reject`, {
-                method: "POST",
-                headers: { "Authorization": `Bearer ${token}` }
-            })
-            .then(res => {
-                if (res.ok) {
-                    alert("가입 신청을 거절 처리했습니다.");
-                    fetchAllUsers(); // 🌟 거절 후 전체 목록 다시 갱신
-                } else {
-                    alert("거절 처리 중 오류가 발생했습니다.");
-                }
-            })
-            .catch(err => console.error("거절 요청 실패:", err));
+    //거절 사유 모달 열기
+    const rejectHandler = (userId) =>{
+        setSelectedUserId(userId);
+        setRejectReason("");
+        setShowRejectModal(true);
+    }
+
+    //거절 처리 확정
+    const confirmReject = () => {
+        if(!rejectReason){
+            alert("거절 사유를 선택해주세요.");
+            return;
         }
+        fetch(`${API_BASE_URL}/${selectedUserId}/reject`, {
+                method: "POST",
+                headers: { "Authorization": `Bearer ${token}` },
+                body: JSON.stringify({ reason: rejectReason })
+        })
+        .then(res => {
+            if (res.ok) {
+                alert("가입 신청을 거절 처리했습니다.");
+                setShowRejectModal(false); //모달 닫기
+                fetchAllUsers(); // 🌟 거절 후 전체 목록 다시 갱신
+            } else {
+                    alert("거절 처리 중 오류가 발생했습니다.");
+            }
+        })
+        .catch(err => console.error("거절 요청 실패:", err));
     };
 
     return (
@@ -86,6 +107,13 @@ function AdminList() {
                     onClick={() => setActiveTab("PENDING")}
                 >
                     가입 승인 대기 <span className="count_badge">{users.filter(u => u.role === 'OPERATOR' && u.status === 'PENDING').length}</span>
+                </button>
+
+                <button 
+                    className={activeTab === "REJECTED" ? "tab_item active" : "tab_item"} 
+                    onClick={() => setActiveTab("REJECTED")}
+                >
+                    가입 거절 목록
                 </button>
 
                 <button 
@@ -109,8 +137,8 @@ function AdminList() {
                     <table className="admin_table">
                         <thead>
                             <tr>
+                                <th>번호</th>
                                 <th>ID</th>
-                                <th>Username</th>
                                 <th>Role</th>
                                 <th>요청 날짜</th>
                                 <th>승인 여부</th>
@@ -124,9 +152,32 @@ function AdminList() {
                                     <td><span className="badge_op">{user.role}</span></td>
                                     <td>{user.createdAt ? new Date(user.createdAt).toLocaleDateString() : "-"}</td>
                                     <td>
-                                        <button className="approve_btn" onClick={() => approveHandler(user.id)}>승인</button>
-                                        <button className="reject_btn" onClick={() => rejectHandler(user.id)}>거절</button>
+                                        <button className="approve_btn" onClick={() => approveHandler(user.id, user.username)}>승인</button>
+                                        <button className="reject_btn" onClick={() => rejectHandler(user.id, user.username)}>거절</button>
                                     </td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                )}
+
+                {activeTab === "REJECTED" && (
+                    <table className="admin_table">
+                        <thead>
+                            <tr>
+                                <th>번호</th>
+                                <th>ID</th>
+                                <th>Role</th>
+                                <th>요청 날짜</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {users.filter(u => u.role === 'OPERATOR' && u.status === 'REJECTED').map(user => (
+                                <tr key={user.id}>
+                                    <td>{user.id}</td>
+                                    <td>{user.username}</td>
+                                    <td><span className="badge_op">{user.role}</span></td>
+                                    <td>{user.createdAt ? new Date(user.createdAt).toLocaleDateString() : "-"}</td>
                                 </tr>
                             ))}
                         </tbody>
@@ -136,8 +187,8 @@ function AdminList() {
                     <table className="admin_table">
                         <thead>
                             <tr>
+                                <th>번호</th>
                                 <th>ID</th>
-                                <th>Username</th>
                                 <th>Role</th>
                                 <th>요청 날짜</th>
                                 <th>승인 날짜</th>
@@ -151,6 +202,7 @@ function AdminList() {
                                     <td><span className="badge_op">{user.role}</span></td>
                                     <td>{user.createdAt ? new Date(user.createdAt).toLocaleDateString() : "-"}</td>
                                     <td>{user.createdAt ? new Date(user.approvedAt).toLocaleDateString() : "-"}</td>
+                                    
                                 </tr>
                             ))}
                         </tbody>
@@ -160,8 +212,8 @@ function AdminList() {
                     <table className="admin_table">
                         <thead>
                             <tr>
+                                <th>번호</th>
                                 <th>ID</th>
-                                <th>Username</th>
                                 <th>Role</th>
                                 <th>요청 날짜</th>
                                 <th>승인 날짜</th>
@@ -182,6 +234,33 @@ function AdminList() {
                 )}  
                 
             </div>
+
+            {/* 거절 사유 선택 모달 */}
+            {showRejectModal && (
+                <div className="modal_overlay">
+                    <div className="modal_box">
+                        <h3>거절 사유 선택</h3>
+                        <div className="reason_list">
+                            {rejectReasons.map((reason, idx) => (
+                                <label key={idx} className={`reason_item ${rejectReason === reason ? "selected" : ""}`}>
+                                    <input
+                                        type="radio"
+                                        name="reason"
+                                        value={reason}
+                                        checked={rejectReason === reason}
+                                        onChange={(e) => setRejectReason(e.target.value)}
+                                    />
+                                    {reason}
+                                </label>
+                            ))}
+                        </div>
+                        <div className="modal_btn_group">
+                            <button className="cancel_btn" onClick={() => setShowRejectModal(false)}>취소</button>
+                            <button className="reject_btn" onClick={confirmReject}>거절</button>
+                        </div>
+                    </div>
+                </div>
+            )}
         </div>
     );
 }

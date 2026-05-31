@@ -32,7 +32,9 @@ function Signup(){
                 body : JSON.stringify({
                     username: id,
                     password: password,
-                    role: role
+                    role: role,
+                    name: name,      
+                    phone: phone
                 })
             });
 
