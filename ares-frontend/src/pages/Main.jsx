@@ -14,7 +14,7 @@ function Main({ isLive, selection, user }) {
   const { missions } = useMissions();
 
   const currentMission = missions.find(m => m.id === selection.missionId || m.id === Number(selection.missionId));
-  const currentZone = currentMission?.zones?.find(z => z.zoneId === selection.zoneId || z.zoneId === Number(selection.zoneId));
+  const currentZone = currentMission?.zones?.find(z => z.id === selection.zoneId || z.id === Number(selection.zoneId));
 
   useEffect(() => {
     const timer = setInterval(() => setCurrentTime(new Date().toLocaleTimeString()), 1000);
@@ -94,7 +94,7 @@ function Main({ isLive, selection, user }) {
           <div className="mission_meta">
             <span className="mission_label">CURRENT MISSION</span>
             <h1 className="mission_title">
-              {currentMission ? currentMission.text : "미션 정보 없음"}
+              {currentMission ? currentMission.description : "미션 정보 없음"}
             </h1>
           </div>
           <div className="mission_stats">
@@ -105,7 +105,7 @@ function Main({ isLive, selection, user }) {
             <div className="info_item">
               <span className="info_label">ASSIGNED ZONE</span>
               <span className="info_value text_green" style={{ color: '#22c55e', fontWeight: '700' }}>
-                {currentZone ? currentZone.name : "구역 정보 없음"}
+                {currentZone ? currentZone.zoneName : "구역 정보 없음"}
               </span>
             </div>
             <div className="info_item">

@@ -26,7 +26,7 @@ function Login({setUser, setIsLogin}){
             
             if(response.ok){
                 const data = await response.json();
-
+                localStorage.setItem("userId", data.id || data.userId || "1");
                 localStorage.setItem("token", data.token);
                 localStorage.setItem("username", data.username);
                 localStorage.setItem("userRole", data.userRole || data.role);

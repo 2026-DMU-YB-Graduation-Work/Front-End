@@ -1,5 +1,5 @@
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom"; 
-import React, {useCallback, useState} from 'react';
+import React, {useCallback, useState, useEffect} from 'react';
 import Header from "./components/Header";
 import Footer from "./components/Footer";
 import Main from "./pages/Main";
@@ -15,13 +15,12 @@ import MissionRobotSelect from "./pages/MissionRobotSelect";
 import { MissionProvider } from "./context/MissionContext";
 import AdminControl from "./pages/AdminControl";
 
+
 function App() {
-  const userRole = localStorage.getItem("userRole");
+  const [userRole, setUserRole] = useState(localStorage.getItem("userRole") || null);
   const [isLogin, setIsLogin] = useState(!!localStorage.getItem("token"));
-
-
   const [user, setUser] = useState(localStorage.getItem("username") || null);
-  const [isLive, setIsLive] = useState(false); //현재 실시간 스트리밍 중 인지 확인하는 변수와 함수
+  const [isLive, setIsLive] = useState(false);
 
   const VIDEO_URL = "http://localhost:5000/video_feed";
 
@@ -34,12 +33,62 @@ function App() {
     setIsLive(false);
   },[]);
 
-  const [selection, setSelection] = useState({ missionId: null, zoneId: null, robotId: null });
+  const [selection, setSelection] = useState(() => {
+    const saved = sessionStorage.getItem("current_selection");
+    if (saved && saved !== "undefined") {
+      try {
+        return JSON.parse(saved);
+      } catch (e) {
+        return { missionId: null, zoneId: null, robotId: null };
+      }
+    }
+    return { missionId: null, zoneId: null, robotId: null };
+  });
+
+  useEffect(() => {
+    const token = localStorage.getItem("token");
+    const role = localStorage.getItem("userRole");
+    const username = localStorage.getItem("username");
+
+    setIsLogin(!!token);
+    setUserRole(role);
+    setUser(username);
+
+    if (token) {
+      // 일반 운영자(OPERATOR)일 때만 기존 배정 현황을 DB에서 조회
+      if (role === "OPERATOR" && username) {
+        fetch(`http://localhost:8086/api/missions/active-zone/${encodeURIComponent(username)}`, {
+          method: "GET",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": `Bearer ${token}` 
+          }
+        })
+        .then(res => {
+          if (res.status === 200) return res.json();
+          if (res.status === 204) return null; // 배정 정보 없음
+          throw new Error("서버 에러");
+        })
+        .then(data => {
+          if (data) {
+            setSelection(data);
+            sessionStorage.setItem("current_selection", JSON.stringify(data));
+          } else {
+            setSelection({ missionId: null, zoneId: null, robotId: null });
+          }
+        })
+        .catch(err => console.error("기존 배정 정보 확인 실패:", err));
+      }
+    } else {
+      setSelection({ missionId: null, zoneId: null, robotId: null });
+    }
+  }, [isLogin]);
 
   //연결 종료
   const resetSelection = () => {
     setSelection({ missionId: null , zoneId: null, robotId: null });
     sessionStorage.removeItem("current_selection"); 
+    sessionStorage.removeItem("temp_select_step");
   };
 
 
@@ -47,7 +96,7 @@ function App() {
     <MissionProvider>
 
       <BrowserRouter> 
-        <Header user={user} setUser={setUser} setIsLogin={setIsLogin} isLogin={isLogin}/>
+        <Header user={user} setUser={setUser} setIsLogin={setIsLogin} isLogin={isLogin} />
 
         
 
@@ -70,8 +119,7 @@ function App() {
           <Route path="/signup" 
                 element={!isLogin ? <Signup /> : <Navigate to="/" />} />
 
-          <Route path="/login"
-                element={!isLogin ? <Login setUser={setUser} setIsLogin={setIsLogin}/> : <Navigate to="/" />} />
+          <Route path="/login" element={!isLogin ? <Login setUser={setUser} setIsLogin={setIsLogin}/> : <Navigate to="/" />} />
         
           
           <Route path="/select" element={ 
@@ -115,7 +163,7 @@ function App() {
 
           <Route path="/adminlist" 
                 element={isLogin ? <AdminList /> : <Navigate to="/login" />}/>
-
+                      
         <Route 
           path="/admin/control" 
           element={

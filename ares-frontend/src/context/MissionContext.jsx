@@ -1,133 +1,164 @@
 import React, { createContext, useState, useContext, useEffect } from 'react';
+import axios from 'axios';
 
 const MissionContext = createContext();
-
+const API_BASE_URL = "http://localhost:8086/api/missions";
+const ROBOT_API_URL = "http://localhost:8086/api/robots";
 
 export function MissionProvider({ children }) {
-  const [missions, setMissions] = useState(()=>{
-    const savedMissions = localStorage.getItem('global_missions');
-    if(savedMissions){
-        return JSON.parse(savedMissions);
-    }else{
-        return[
-        {
-        id: 1,
-        text: "[서울특별시 구로구 고척동] 내부 화재발생",
-        date: "2026. 5. 8.",
-        status:"대기중",
-        zones: []
-        },
-        {
-        id: 2,
-        text: "[서울특별시 송파구 잠실동] 잠실역 근처 붕괴사고 발생",
-        date: "2026. 5. 9.",
-        status:"대기중",
-        zones: []
-        }
-        ];
-    }
-  });
-  
-  useEffect(()=>{
-    localStorage.setItem('global_missions', JSON.stringify(missions));
-  },[missions]);
-    
+    const [missions, setMissions] = useState([]);
+    const [availableRobots, setAvailableRobots] = useState([]);
 
-  //미션 등록
-  const addMission = (fullMissionText) => {
-    const newMission = {
-      id: Date.now(),
-      text: fullMissionText,
-      date: new Date().toLocaleDateString(),
-      status:"대기중",
-      zones: []
+    const getAuthHeader = () => {
+        const token = localStorage.getItem("token");
+        return token ? { "Authorization": `Bearer ${token}` } : {};
     };
-    setMissions(prev => [newMission, ...prev]);
+
+    const fetchMissions = async () => {
+    try {
+      const response = await axios.get(API_BASE_URL);
+      setMissions(response.data); 
+    } catch (error) {
+      console.error("백엔드 미션 목록 로드 실패:", error);
+    }
   };
 
-  //미션 삭제
+  const fetchAvailableRobots = async () => {
+    try {
+      const response = await axios.get(ROBOT_API_URL, {
+        headers: getAuthHeader()
+      });
+      setAvailableRobots(response.data);
+    } catch (error) {
+      console.error("백엔드 로봇 목록 로드 실패:", error);
+    }
+  };
+
+
+  useEffect(() => {
+    fetchMissions();
+    fetchAvailableRobots();
+  }, []);
+
+  const addMission = async (missionData) => {
+    try {
+      const response = await axios.post(`${API_BASE_URL}/start`, missionData);
+      setMissions(prev => [response.data, ...prev]);
+    } catch (error) {
+      console.error("미션 등록 실패:", error);
+      alert("서버 오류로 미션을 등록하지 못했습니다.");
+    }
+  };
+
   const deleteMission = (id) => {
     setMissions(prev => prev.filter(m => m.id !== id));
   };
 
-  //미션 완료
-  const completeMission = (missionId) => {
-    setMissions(prev => prev.map(m => {
-      if (Number(m.id) === Number(missionId)) {
-        return { ...m, status: "완료" };
-      }
-      return m;
-    }));
-  };
 
-  //구역 추가
-  const addZoneToMission = (missionId, zoneName) => {
-    setMissions(prev => prev.map(mission => {
-      if (mission.id === missionId) {
-        return {
-          ...mission,
-          zones: [...mission.zones, { zoneId: Date.now(), name: zoneName, operator: null }]
-        };
-      }
-      return mission;
-    }));
-  };
-
-  //구역삭제
-  const deleteZoneFromMission = (missionId, zoneId) => {
-  setMissions(prev => prev.map(mission => {
-    if (mission.id === missionId) {
-      return {
-        ...mission,
-        zones: mission.zones.filter(z => z.zoneId !== zoneId)
-      };
+  const completeMission = async (missionId) => {
+    try {
+      const response = await axios.post(`${API_BASE_URL}/${missionId}/end`);
+      setMissions(prev => prev.map(m => m.id === missionId ? response.data : m));
+    } catch (error) {
+      console.error("미션 종료 처리 실패:", error);
+      alert("미션 종료 처리 중 오류가 발생했습니다.");
     }
-    return mission;
-    }));
   };
+
+  const addZoneToMission = async (missionId, zoneName) => {
+    try {
+      const response = await axios.post(`${API_BASE_URL}/${missionId}/zones`, { zoneName });
+      setMissions(prev => prev.map(mission => {
+        if (mission.id === missionId) {
+          return {
+            ...mission,
+            zones: [...(mission.zones || []), response.data]
+          };
+        }
+        return mission;
+      }));
+    } catch (error) {
+      console.error("구역 추가 실패:", error);
+      alert("구역 추가에 실패했습니다.");
+    }
+  };
+
+  const deleteZoneFromMission = async (missionId, zoneId) => {
+    try {
+      await axios.delete(`${API_BASE_URL}/${missionId}/zones/${zoneId}`);
+      setMissions(prev => prev.map(mission => {
+        if (mission.id === missionId) {
+          return {
+            ...mission,
+            zones: mission.zones.filter(z => z.id !== zoneId)
+          };
+        }
+        return mission;
+      }));
+    } catch (error) {
+      console.error("구역 원격 삭제 실패:", error);
+      alert("구역 삭제 도중 오류가 발생했습니다.");
+    }
+  };
+
 
   // 운영자 및 로봇 배정
-  const assignOperatorAndRobot = (missionId, zoneId, operatorName) => {
-    setMissions(prev => prev.map(m => {
-      if (Number(m.id) === Number(missionId)) {
-        const updateedZones = m.zones.map(z=>
-            Number(z.zoneId) === Number(zoneId)
-            ? {...z, operator : operatorName}
-            : z
-        );
+  const assignOperatorAndRobot = async (zoneId, operator, robotId) => {
+  try {
+    if (!operator && !robotId) {
+      const response = await axios.put(
+        `${API_BASE_URL}/zones/${zoneId}/release`
+      );
+      return response.data;
+    }
 
-        let nextStatus = m.status;
-
-        if(operatorName){
-            nextStatus="진행중";
-        }else{
-            const hasActiveZones = updateedZones.some(z=>z.operator!==null);
-            if(!hasActiveZones){
-                nextStatus="완료";
-            }else{
-                nextStatus="진행중";
-            }
-        }
-        
-        return {
-          ...m,
-          status:nextStatus,
-          zones: updateedZones
-        };
+    const response = await axios.put(
+      `${API_BASE_URL}/zones/${zoneId}/assign`,
+      {
+        operator,
+        robotId
       }
-      return m;
-    }));
-  };
+    );
+
+    return response.data;
+  } catch (error) {
+    console.error("구역 로봇 배정/해제 통신 실패:", error);
+    throw error;
+  }
+};
+
+const checkActiveAssignment = async (username) => {
+  if (!username) return null;
+  try {
+    const response = await axios.get(`${API_BASE_URL}/active-zone`, {
+      params: { operator: username },
+      headers: getAuthHeader()
+    });
+    
+    if (response.status === 200 && response.data) {
+      // 배정 정보가 존재하면 { missionId, zoneId, robotId } 반환
+      return response.data;
+    }
+    return null;
+  } catch (error) {
+    console.error("기존 배정 정보 조회 실패:", error);
+    return null;
+  }
+};
 
   return (
     <MissionContext.Provider value={{ 
-      missions, 
+      missions,
+      availableRobots,
+      fetchMissions,
+      fetchAvailableRobots,
       addMission, 
       deleteMission, 
       addZoneToMission, 
       assignOperatorAndRobot,
       deleteZoneFromMission,
-      completeMission 
+      completeMission,
+      checkActiveAssignment
     }}>
       {children}
     </MissionContext.Provider>

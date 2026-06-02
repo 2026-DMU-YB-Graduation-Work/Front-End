@@ -10,12 +10,14 @@ function Header({user, setUser, isLogin, setIsLogin}) {
     const navigate = useNavigate();
     const logoutHandler = () => {
         if (window.confirm("로그아웃 하시겠습니까?")) {
-            localStorage.removeItem("userName"); // 저장된 이름 삭제
+            localStorage.removeItem("userId");
             localStorage.removeItem("username");
             localStorage.removeItem("userRole");
             localStorage.removeItem("token");
 
+            sessionStorage.clear();
 
+            
             setUser(null); 
             setIsLogin(false);
             alert("로그아웃 되었습니다.")
