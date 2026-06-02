@@ -5,81 +5,111 @@ import { useMissions } from '../context/MissionContext';
 
 function MissionRobotSelect({ setSelection }) {
   const navigate = useNavigate();
-  const { missions, assignOperatorAndRobot } = useMissions();
+  const { missions, availableRobots, assignOperatorAndRobot } = useMissions();
 
   const currentOperator = localStorage.getItem("username") || "현장 운영자";
 
-  const getSessionValue=(key)=>{
+  const getSessionValue = (key) => {
     const val = sessionStorage.getItem(key);
-    if(!val || val === "undefined") return null;
-    try{
+    if (!val || val === "undefined") return null;
+    try {
       return JSON.parse(val);
-    }catch(e){
+    } catch (e) {
       return null;
     }
   };
+
   const [step, setStep] = useState(1);
   
-  const [localSelection, setLocalSelection] = useState(()=>{
+  const [localSelection, setLocalSelection] = useState(() => {
     const saved = getSessionValue('temp_select_step');
     return saved ? saved : { missionId: null, zoneId: null, robotId: null };
   });
 
-  useEffect(()=>{
+  // 💡 step 이동 및 스토리지 저장 로직 통합 정돈
+  useEffect(() => {
     sessionStorage.setItem('temp_select_step', JSON.stringify(localSelection));
-    if(localSelection.missionId && step ===1){
-       setStep(2);
+    if (localSelection.missionId && localSelection.zoneId && !localSelection.robotId) {
+      setStep(3);
+    } else if (localSelection.missionId && !localSelection.zoneId) {
+      setStep(2);
     }
-    
-  },[localSelection, step]);
-
-
-  const robots = [
-    { id: 'R-ARES-01', name: 'ARES-01', status: 'Standby' },
-    { id: 'R-ARES-02', name: 'ARES-02', status: 'Standby' },
-  ];
+  }, [localSelection]);
 
   const selectedMission = missions.find(m => {
     return localSelection.missionId && Number(m.id) === Number(localSelection.missionId);
   });
 
-  const selectHandler = (key, value) => {
-    const updated = { ...localSelection, [key]: value };
+  const selectHandler = async (key, value) => {
+    // 💡 세션 스토리지에 저장되어 있는 가장 확실한 최신 데이터를 기반으로 베이스를 잡습니다.
+    const currentSaved = getSessionValue('temp_select_step') || localSelection;
+    const updated = { ...currentSaved, [key]: value };
+    
     setLocalSelection(updated);
-    if (key === 'missionId'){
+
+    if (key === 'missionId') {
+      setStep(2);
+    } else if (key === 'zoneId') {
+      setStep(3);
+    } else {
+      // 💡 3단계: 로봇 선택 완료 시점
+      
+      // [🚨 방어 코드 검증 체계 강화]
+      if (!updated.zoneId) {
+        alert("선택된 구역 정보가 올바르지 않습니다. 구역 선택 단계로 돌아갑니다.");
         setStep(2);
-    }else if(key === 'zoneId'){
-        setStep(3);
-    } else{
-        setSelection(updated);
-        
-        sessionStorage.setItem("current_selection", JSON.stringify(updated));
-
-        if (assignOperatorAndRobot) {
-          const currentOperator = localStorage.getItem("username") || "현장 운영자";
-          assignOperatorAndRobot(updated.missionId, updated.zoneId, currentOperator);        
-        }
-        sessionStorage.removeItem('temp_select_step');
-        alert("미션, 구역 및 투입 로봇 배정이 완료되었습니다!");
-        navigate('/');
-    }
-  };
-
-  const releaseSelectionHandler=()=>{
-    if(window.confirm("현재 배정된 관제를 종료하고 미션을 해제하시겠습니까?")){
-      if(assignOperatorAndRobot && localSelection.missionId && localSelection.zoneId){
-        assignOperatorAndRobot(localSelection.missionId, localSelection.zoneId, null);
+        return;
       }
 
-      sessionStorage.removeItem('current_selection');
-      sessionStorage.removeItem('temp_select_step');
-      setSelection({missionId: null, zoneId:null, robotId:null});
+      // Context 및 전역 상태 저장
+      if (setSelection) setSelection(updated);
+      sessionStorage.setItem("current_selection", JSON.stringify(updated));
 
-      alert("배정이 초기화 되었습니다. 새로운 미션을 선택해주세요.");
-      setStep(1);
+      // 백엔드 API 통신
+      if (assignOperatorAndRobot) {
+    try {
+      // 인자 순서: zoneId, operator, robotId
+      await assignOperatorAndRobot(updated.zoneId, currentOperator, value);        
+    } catch (error) {
+      console.error("배정 API 호출 실패:", error);
+      alert("서버 통신 중 오류가 발생했습니다.");
+      return;
     }
   }
 
+      sessionStorage.removeItem('temp_select_step');
+      alert("미션, 구역 및 투입 로봇 배정이 완료되었습니다!");
+      navigate('/');
+    }
+  };
+
+  const releaseSelectionHandler = async () => {
+    if (window.confirm("현재 배정된 관제를 종료하고 미션을 해제하시겠습니까?")) {
+      if (assignOperatorAndRobot && localSelection.zoneId) {
+        try {
+          // 💡 인자 순서 매핑: zoneId만 정확히 넘기고 operator와 robotId는 null 전달
+          await assignOperatorAndRobot(localSelection.zoneId, null, null);
+          
+          sessionStorage.removeItem('current_selection');
+          sessionStorage.removeItem('temp_select_step');
+          setSelection({ missionId: null, zoneId: null, robotId: null });
+
+          alert("배정이 초기화 되었습니다. 새로운 미션을 선택해주세요.");
+          setStep(1);
+        } catch (error) {
+          console.error("해제 API 호출 실패:", error);
+          alert("관제 해제 처리 중 오류가 발생했습니다.");
+        }
+      }
+    }
+  };
+
+  const busyRobotIds = missions
+    .flatMap(m => m.zones || [])
+    .filter(z => z.robotId !== null && z.robotId !== undefined)
+    .map(z => String(z.robotId));
+
+    console.log(localStorage.getItem("username"));
   return (
     <div className="select_container">
       <div className="step_indicator">
@@ -90,21 +120,20 @@ function MissionRobotSelect({ setSelection }) {
         <span className={step === 3 ? 'active' : ''}>3. 로봇 선택</span>
       </div>
 
-
       {step === 1 && (
         <section className="mission_section">
           <h2 className="section_title">현장 미션 선택</h2>
           <p className="section_subtitle">상황을 확인하고 지원할 현장을 선택하세요.</p>
           <div className="card_grid">
             {missions.map((m) => {
-              const isCompleted = m.status ==="완료";
-              return(
+              const isCompleted = m.status === "COMPLETED";
+              return (
                 <div 
-                  key={m.id} 
+                  key={`m-${m.id}`}
                   className="item_card mission_card" 
                   onClick={() => !isCompleted && selectHandler('missionId', m.id)}>
                   <span className="mission_tag">Mission</span>
-                  <h3 className="card_title">{m.text} {isCompleted && "(종료된 미션)"}</h3>
+                  <h3 className="card_title">{m.description} {isCompleted && "(종료된 미션)"}</h3>
                   <span className="action_label">
                     {isCompleted ? "선택불가" : "선택하기"}
                   </span>
@@ -120,28 +149,26 @@ function MissionRobotSelect({ setSelection }) {
           <h2 className="section_title">담당 구역 선택</h2>
           <p className="section_subtitle">선택한 미션 현장에서 본인이 진입할 세부 구역을 선택하세요.</p>
           <div className="card_grid">
-            {selectedMission && selectedMission.zones.map((z) => {
-              //다른 사람이 선택했는지 여부
-              const isTaken = z.operator !== null;
+            {selectedMission && selectedMission.zones && selectedMission.zones.map((z) => {
+              const isTaken = z.operator !== null && z.operator !== undefined && z.operator !== "";
 
-              return(
+              return (
                 <div
-                  key={z.zoneId}
+                  key={`z-${z.id}`}
                   className={`item_card zone_card ${isTaken ? 'disabled_card' : ''}`}
-                  onClick={()=>!isTaken && selectHandler('zoneId', z.zoneId)}
+                  onClick={() => !isTaken && selectHandler('zoneId', z.id)}
                 >
                   <span className='zone_tag'>Zone</span>
-                  <h3 className='card_title'>{z.name}</h3>
+                  <h3 className='card_title'>{z.zoneName}</h3>
                   <span className='action_label'>
-                    {isTaken ? `배정 불가 (${z.operator})`: '선택하기'}
+                    {isTaken ? `배정 불가 (${z.operator})` : '선택하기'}
                   </span>
                 </div>
               );
             })}
-          
           </div>
           <button className="back_btn" onClick={() => {
-            setLocalSelection(prev => ({...prev, missionId : null}));
+            setLocalSelection({ missionId: null, zoneId: null, robotId: null });
             setStep(1);
           }}>이전 단계로</button>
         </section>
@@ -152,47 +179,30 @@ function MissionRobotSelect({ setSelection }) {
           <h2 className="section_title">투입 로봇 선택</h2>
           <p className="section_subtitle">현장에 투입 가능한 ARES 로봇을 선택하세요.</p>
           <div className="card_grid">
-            {robots.map((r) => (
-              <div key={r.id} className="item_card robot_card" onClick={() => selectHandler('robotId', r.id)}>
-                <div className="robot_icon">🤖</div>
-                <h3 className="card_title">{r.name}</h3>
-                <p className="robot_status">{r.status}</p>
-              </div>
-            ))}
+            {availableRobots.map((r) => {
+              const isRobotBusy = busyRobotIds.includes(String(r.robot_key));
+              const isOffline = r.status === '오프라인';
+              const canNotSelect = isRobotBusy || isOffline;
+
+              return (
+                <div 
+                  key={`r-${r.id}`} 
+                  className={`item_card robot_card ${canNotSelect ? 'disabled_card' : ''}`} 
+                  onClick={() => !canNotSelect && selectHandler('robotId', r.robot_key)}
+                >
+                  <div className="robot_icon">🤖</div>
+                  <h3 className="card_title">{r.robot_key}</h3>
+                  <p className="robot_status" style={{ color: r.status === '온라인' ? '#10b981' : '#ef4444' }}>
+                    {r.status} {isRobotBusy && "(임무 중)"}
+                  </p>
+                </div>
+              );
+            })}
           </div>
           <button className="back_btn" onClick={() => {
-            setLocalSelection(prev =>({...prev, zoneId:null}));
+            setLocalSelection(prev => ({ ...prev, zoneId: null, robotId: null }));
             setStep(2);
           }}>이전 단계로</button>
-        </section>
-      )}
-      {/* 💡 4단계: 최종 배정 완료 잠금 화면 상태 (새로고침 시 고정 및 안전장치 강화) */}
-      {step === 4 && (
-        <section className="completed_status_section" style={{ textAlign: 'center', padding: '60px 20px' }}>
-          <div style={{ fontSize: '60px', marginBottom: '20px' }}>✅</div>
-          <h2 className="section_title" style={{ color: '#2563eb', fontWeight: 'bold' }}>미션 및 로봇 투입 완료</h2>
-          <p className="section_subtitle" style={{ marginBottom: '40px' }}>
-            현재 [{currentOperator}] 대원은 원격 로봇과 동기화되어 실시간 관제 중입니다.
-          </p>
-          
-          <div className="info_summary_box" style={{
-            maxWidth: '520px', margin: '0 auto 40px auto', backgroundColor: '#f8fafc',
-            padding: '25px', borderRadius: '12px', border: '1px solid #e2e8f0', textAlign: 'left'
-          }}>
-            {/* 💡 옵셔널 체이닝(?.)을 심어 혹시 모를 비정상 역진입 시에도 렌더링 크래시(흰 화면)를 100% 방어합니다. */}
-            <p style={{ margin: '8px 0' }}><strong>📍 연결된 미션 :</strong> {selectedMission?.text || "미션 정보를 읽어오는 중..."}</p>
-            <p style={{ margin: '8px 0' }}><strong>🧭 담당 구역 :</strong> {selectedMission?.zones?.find(z => String(z.zoneId) === String(localSelection.zoneId))?.name || "지정 구역 확인 중..."}</p>
-            <p style={{ margin: '8px 0' }}><strong>🤖 매핑된 로봇 :</strong> {localSelection.robotId || "배정된 로봇 정보 없음"}</p>
-          </div>
-
-          <div style={{ display: 'flex', gap: '20px', justifyContent: 'center' }}>
-            <button className="back_btn" style={{ backgroundColor: '#2563eb', color: '#fff', border: 'none', padding: '10px 20px', borderRadius: '4px', cursor: 'pointer' }} onClick={() => navigate('/')}>
-              메인 화면으로 가기
-            </button>
-            <button className="back_btn" style={{ backgroundColor: '#ef4444', color: '#fff', border: 'none', padding: '10px 20px', borderRadius: '4px', cursor: 'pointer' }} onClick={releaseSelectionHandler}>
-              🚫 관제 종료 및 배정 취소
-            </button>
-          </div>
         </section>
       )}
     </div>

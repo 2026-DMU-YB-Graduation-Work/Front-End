@@ -25,7 +25,7 @@ function Monitoring({ isLive, startStream, stopStream, selection, resetSelection
   const {missions, assignOperatorAndRobot} = useMissions();
 
   const currentMission = missions.find(m => m.id === selection.missionId || m.id === Number(selection.missionId));
-  const currentZone = currentMission?.zones?.find(z => z.zoneId === selection.zoneId || z.zoneId === Number(selection.zoneId));
+  const currentZone = currentMission?.zones?.find(z => z.id === selection.zoneId || z.zoneId === Number(selection.zoneId));
 
 
   // 시계 업데이트 및 ESC 키 감지
@@ -120,10 +120,10 @@ function Monitoring({ isLive, startStream, stopStream, selection, resetSelection
           <div className="status_info_left">
             <h2 className="unit_id_text">ROBOT : {selection?.robotId}</h2>
             <span className="mission_id_text"> 
-              | MISSION : {currentMission ? currentMission.text : "미션 정보 없음"}
+              | MISSION : {currentMission ? currentMission.description : "미션 정보 없음"}
             </span>
             <span className="zone_id_text"> 
-              | ZONE : {currentZone ? currentZone.name : "구역 정보 없음"}
+              | ZONE : {currentZone ? currentZone.zoneName : "구역 정보 없음"}
             </span>
           </div>
           <div className="status_control_right">
