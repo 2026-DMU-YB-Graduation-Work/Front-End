@@ -43,26 +43,52 @@
     font-weight: 500;
   }
 
-  .terminate_btn {
-    background-color: #e53e3e;
-    color: #ffffff;
-    border: none;
-    padding: 8px 18px;
-    border-radius: 6px;
-    font-size: 14px;
-    font-weight: 700;
-    cursor: pointer;
-    transition: background-color 0.2s ease;
-  }
+  /* ─── 컨트롤 버튼 공통 ──────────────────────────────────── */
+.status_control_right {
+  display: flex;
+  align-items: center;
+  gap: 12px;          /* 버튼 사이 간격 */
+}
 
-  .terminate_btn:hover {
-    background-color: #c53030;
-    box-shadow: 0 4px 12px rgba(229, 62, 62, 0.2);
-  }
+.ctrl_btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 18px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  border: none;
+  transition: background-color 0.18s ease, box-shadow 0.18s ease, transform 0.1s ease;
+  white-space: nowrap;
+  letter-spacing: 0.2px;
+}
+.ctrl_btn:active { transform: scale(0.97); }
+.ctrl_btn svg   { flex-shrink: 0; }
 
-  .terminate_btn:active {
-    transform: scale(0.98);
-  }
+
+.ctrl_btn_pause {
+  background-color: #d97706;   /* amber-600 */
+  color: #fff;
+  box-shadow: 0 2px 8px rgba(217, 119, 6, 0.25);
+}
+.ctrl_btn_pause:hover {
+  background-color: #b45309;   /* amber-700 */
+  box-shadow: 0 4px 14px rgba(217, 119, 6, 0.35);
+}
+
+.ctrl_btn_terminate {
+  background-color: #dc2626;
+  color: #fff;
+  box-shadow: 0 2px 8px rgba(220, 38, 38, 0.25);
+}
+.ctrl_btn_terminate:hover {
+  background-color: #b91c1c;
+  box-shadow: 0 4px 14px rgba(220, 38, 38, 0.35);
+}
+
+
 
   .top_row {
     display: grid;

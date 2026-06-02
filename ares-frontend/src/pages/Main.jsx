@@ -117,6 +117,22 @@ function Main({ isLive, selection, user }) {
               <span className="info_value">{currentTime}</span>
             </div>
           </div>
+          <div className="mission_btn_group">
+            <button className="mission_btn mission_btn_pause">
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor">
+                <rect x="5" y="3" width="4" height="18" rx="1"/>
+                <rect x="15" y="3" width="4" height="18" rx="1"/>
+              </svg>
+              구역 탐색 중단
+            </button>
+            <button className="mission_btn mission_btn_end">
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                <polyline points="20 6 9 17 4 12"/>
+              </svg>
+              구역 탐색 종료
+            </button>
+          </div>
+          
         </div>
        
         <div className="layout_grid top_section">
@@ -158,8 +174,13 @@ function Main({ isLive, selection, user }) {
           </div>
 
           <div className="box_card map_panel">
-            지도영역
-            
+              <iframe
+                title="tactical-map"
+                src="https://www.openstreetmap.org/export/embed.html?bbox=126.970,37.560,126.985,37.575&layer=mapnik&marker=37.5665,126.9780"
+                className="map_iframe"
+                allowFullScreen
+                loading="lazy"
+              />
           </div>
         </div>  
 
@@ -170,7 +191,7 @@ function Main({ isLive, selection, user }) {
               <div className="stream_header">
                 <span className="link_text">실시간 모니터링 바로가기 〉</span>
                 <span className={`status_text ${isLive ? "active" : "standby"}`}>
-                  ● {isLive ? "연결됨 (YOLOv8 Active)" : "연결 대기 중"}
+                  ● {isLive ? "연결됨 (YOLOv8 Active)" : "카메라 연결 대기 중"}
                 </span>
               </div>
             </Link>

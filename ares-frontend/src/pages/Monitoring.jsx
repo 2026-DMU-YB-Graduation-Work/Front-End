@@ -126,11 +126,29 @@ function Monitoring({ isLive, startStream, stopStream, selection, resetSelection
               | ZONE : {currentZone ? currentZone.name : "구역 정보 없음"}
             </span>
           </div>
-          <div className="status_control_right">
-            <button onClick={stopStreamHandler} className="terminate_btn">
-              연결 종료
-            </button>
-          </div>
+          {/* status_control_right 영역 교체 */}
+            <div className="status_control_right">
+              <button
+                onClick={() => {/* 탐색 일시 중단 핸들러 */}}
+                className="ctrl_btn ctrl_btn_pause"
+              >
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
+                  <rect x="5" y="3" width="4" height="18" rx="1"/>
+                  <rect x="15" y="3" width="4" height="18" rx="1"/>
+                </svg>
+                구역 탐색 중단
+              </button>
+
+              <button
+                onClick={stopStreamHandler}
+                className="ctrl_btn ctrl_btn_terminate"
+              >
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                  <polyline points="20 6 9 17 4 12"/>
+                </svg>
+                구역 탐색 종료
+              </button>
+            </div>
         </div>
 
 
@@ -176,7 +194,7 @@ function Monitoring({ isLive, startStream, stopStream, selection, resetSelection
               <div style={{ display: 'flex', gap: '15px', alignItems: 'center' }}>
                 {isLive && (
                    <button onClick={stopStream} style={{ background: '#fc8181', border: '1px solid #fc8181', color: '#ffffff', padding: '5px 8px', borderRadius: '4px', cursor: 'pointer', fontSize: '12px' }}>
-                     연결 종료
+                     카메라 연결종료
                    </button>
                 )}
                 <button className="expand_btn" onClick={toggleFullScreen} style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
