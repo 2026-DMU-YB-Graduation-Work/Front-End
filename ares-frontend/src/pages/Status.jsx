@@ -24,6 +24,14 @@ function Status (){
         <div className="map_section">
           <div className="map_canvas">
             <div className="map_info_tag">부상자 현황</div>
+            <iframe
+              title="status-map"
+              src="https://maps.google.com/maps?q=37.5665,126.9780&z=16&output=embed"
+              style={{ width: '100%', height: '100%', border: 'none' }}
+              allowFullScreen
+              loading="lazy"
+              referrerPolicy="no-referrer-when-downgrade"
+            />
           </div>
         </div>
 

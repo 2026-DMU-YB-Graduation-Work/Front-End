@@ -176,7 +176,7 @@ function Main({ isLive, selection, user }) {
           <div className="box_card map_panel">
               <iframe
                 title="tactical-map"
-                src="https://www.openstreetmap.org/export/embed.html?bbox=126.970,37.560,126.985,37.575&layer=mapnik&marker=37.5665,126.9780"
+                src="https://maps.google.com/maps?q=37.5665,126.9780&z=16&output=embed"
                 className="map_iframe"
                 allowFullScreen
                 loading="lazy"
