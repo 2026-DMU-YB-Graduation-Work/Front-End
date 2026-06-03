@@ -77,7 +77,17 @@ function App() {
             setSelection({ missionId: null, zoneId: null, robotId: null });
           }
         })
-        .catch(err => console.error("기존 배정 정보 확인 실패:", err));
+        .catch(err => {
+          console.error("기존 배정 정보 확인 실패:", err);
+
+          setSelection({
+            missionId: null,
+            zoneId: null,
+            robotId: null
+          });
+
+          sessionStorage.removeItem("current_selection");
+        });
       }
     } else {
       setSelection({ missionId: null, zoneId: null, robotId: null });
@@ -138,7 +148,7 @@ function App() {
                 <MissionAdd /> // 시스템 관리자는 미션 등록이 메인
               ) : (
                 selection.missionId && selection.zoneId && selection.robotId ? (
-                  <Main isLive={isLive} selection={selection} user={user} /> 
+                  <Main isLive={isLive} selection={selection} user={user} resetSelection={resetSelection} />
                 ) : (
                   <Navigate to="/select" /> 
                 )

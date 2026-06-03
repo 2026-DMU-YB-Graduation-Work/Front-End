@@ -16,7 +16,9 @@ export function MissionProvider({ children }) {
 
     const fetchMissions = async () => {
     try {
-      const response = await axios.get(API_BASE_URL);
+      const response = await axios.get(API_BASE_URL, {
+        headers: getAuthHeader()
+      });
       setMissions(response.data); 
     } catch (error) {
       console.error("백엔드 미션 목록 로드 실패:", error);
@@ -42,7 +44,11 @@ export function MissionProvider({ children }) {
 
   const addMission = async (missionData) => {
     try {
-      const response = await axios.post(`${API_BASE_URL}/start`, missionData);
+      const response = await axios.post(`${API_BASE_URL}/start`, missionData,
+        {
+            headers: getAuthHeader()
+        }
+      );
       setMissions(prev => [response.data, ...prev]);
     } catch (error) {
       console.error("미션 등록 실패:", error);
@@ -50,14 +56,30 @@ export function MissionProvider({ children }) {
     }
   };
 
-  const deleteMission = (id) => {
+  const deleteMission = async (id) => {
+  try {
+    await axios.delete(
+      `${API_BASE_URL}/${id}`,
+      {
+        headers: getAuthHeader()
+      }
+    );
+
     setMissions(prev => prev.filter(m => m.id !== id));
-  };
+  } catch(error) {
+    console.error(error);
+  }
+};
 
 
   const completeMission = async (missionId) => {
     try {
-      const response = await axios.post(`${API_BASE_URL}/${missionId}/end`);
+      const response = await axios.post(`${API_BASE_URL}/${missionId}/end`,
+        {},
+        {
+          headers: getAuthHeader()
+        }
+      );
       setMissions(prev => prev.map(m => m.id === missionId ? response.data : m));
     } catch (error) {
       console.error("미션 종료 처리 실패:", error);
@@ -67,7 +89,12 @@ export function MissionProvider({ children }) {
 
   const addZoneToMission = async (missionId, zoneName) => {
     try {
-      const response = await axios.post(`${API_BASE_URL}/${missionId}/zones`, { zoneName });
+      const response = await axios.post(`${API_BASE_URL}/${missionId}/zones`, { zoneName },
+        
+        {
+            headers: getAuthHeader()
+        }
+      );
       setMissions(prev => prev.map(mission => {
         if (mission.id === missionId) {
           return {
@@ -85,7 +112,11 @@ export function MissionProvider({ children }) {
 
   const deleteZoneFromMission = async (missionId, zoneId) => {
     try {
-      await axios.delete(`${API_BASE_URL}/${missionId}/zones/${zoneId}`);
+      await axios.delete(`${API_BASE_URL}/${missionId}/zones/${zoneId}`,
+        {
+            headers: getAuthHeader()
+        }
+      );
       setMissions(prev => prev.map(mission => {
         if (mission.id === missionId) {
           return {
@@ -107,7 +138,11 @@ export function MissionProvider({ children }) {
   try {
     if (!operator && !robotId) {
       const response = await axios.put(
-        `${API_BASE_URL}/zones/${zoneId}/release`
+        `${API_BASE_URL}/zones/${zoneId}/release`,
+        {},
+        {
+            headers: getAuthHeader()
+        }
       );
       return response.data;
     }
@@ -117,7 +152,10 @@ export function MissionProvider({ children }) {
       {
         operator,
         robotId
-      }
+      },
+      {
+            headers: getAuthHeader()
+        }
     );
 
     return response.data;
