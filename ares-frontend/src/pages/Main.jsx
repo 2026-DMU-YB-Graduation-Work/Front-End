@@ -1,13 +1,14 @@
 import React, { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import './Main.css';
 import PatientList from '../components/PatientList';
 import { useMissions } from '../context/MissionContext';
 
-function Main({ isLive, selection, user }) {
+function Main({ isLive, selection, user, resetSelection }) {
   const PI_IP = "172.16.101.161"; 
   const streamUrl = `http://${PI_IP}:5000/video_feed`;
 
+  const navigate = useNavigate();
   const [selectedVictim, setSelectedVictim] = useState(null);
   const [currentTime, setCurrentTime] = useState(new Date().toLocaleTimeString());
 
@@ -80,7 +81,83 @@ function Main({ isLive, selection, user }) {
     };
   },[isLive, patient.length]);
   
-  
+  const handleAbortZone = async () => {
+    if (!selection?.zoneId) {
+      alert("선택된 구역 정보가 없습니다.");
+      return;
+    }
+
+    if (!window.confirm("현재 구역 탐색을 중단하시겠습니까?\n(로봇 해제 후 다시 선택 및 재개가 가능합니다.)")) {
+      return;
+    }
+
+    try {
+      const token = localStorage.getItem("token");
+      const response = await fetch(`http://localhost:8086/api/missions/zones/${selection.zoneId}/abort`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+         }
+      });
+
+      if (response.ok) {
+        alert("구역 탐색이 중단되었습니다.");
+        setLogs(prev => [{
+          id: Date.now(),
+          message: `${currentZone?.zoneName || '구역'} 탐색 중단 처리됨`,
+          time: new Date().toLocaleString(),
+          type: "orange"
+        }, ...prev].slice(0,5));
+        resetSelection();
+        navigate('/select'); 
+      } else {
+        const errorText = await response.text();
+        alert(`중단 처리 실패: ${errorText}`);
+      }
+    } catch (error) {
+      console.error("API 호출 중 에러 발생:", error);
+      alert("서버와 통신 중 오류가 발생했습니다.");
+    }
+  };
+
+  const handleCompleteZone = async () => {
+    if (!selection?.zoneId) {
+      alert("선택된 구역 정보가 없습니다.");
+      return;
+    }
+
+    if (!window.confirm("현재 구역 탐색을 최종 종료하시겠습니까?\n(종료 후 이 구역은 다시 탐색할 수 없습니다.)")) {
+      return;
+    }
+
+    try {
+      const token = localStorage.getItem("token");
+      const response = await fetch(`http://localhost:8086/api/missions/zones/${selection.zoneId}/complete`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+         }
+      });
+
+      if (response.ok) {
+        alert("구역 탐색이 완료되어 종료되었습니다.");
+        setLogs(prev => [{
+          id: Date.now(),
+          message: `${currentZone?.zoneName || '구역'} 탐색 최종 종료`,
+          time: new Date().toLocaleString(),
+          type: "green"
+        }, ...prev].slice(0,5));
+        resetSelection();
+        navigate('/select');
+      } else {
+        const errorText = await response.text();
+        alert(`종료 처리 실패: ${errorText}`);
+      }
+    } catch (error) {
+      console.error("API 호출 중 에러 발생:", error);
+      alert("서버와 통신 중 오류가 발생했습니다.");
+    }
+  };
   
 
  
@@ -118,14 +195,14 @@ function Main({ isLive, selection, user }) {
             </div>
           </div>
           <div className="mission_btn_group">
-            <button className="mission_btn mission_btn_pause">
+            <button className="mission_btn mission_btn_pause" onClick={handleAbortZone}>
               <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor">
                 <rect x="5" y="3" width="4" height="18" rx="1"/>
                 <rect x="15" y="3" width="4" height="18" rx="1"/>
               </svg>
               구역 탐색 중단
             </button>
-            <button className="mission_btn mission_btn_end">
+            <button className="mission_btn mission_btn_end" onClick={handleCompleteZone}>
               <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
                 <polyline points="20 6 9 17 4 12"/>
               </svg>
@@ -218,7 +295,7 @@ function Main({ isLive, selection, user }) {
           <h3 className="section_title">최근 상황 로그</h3>
           <div className="log_list">
             {logs.length > 0 ? logs.map(log => (
-              <div className="log_row">
+              <div key={log.id} className="log_row">
                 <span><i className={ `dot bg_${log.type}`}></i>{log.message}</span>
                 <span className='log_time'>{log.time}</span>
               </div>
