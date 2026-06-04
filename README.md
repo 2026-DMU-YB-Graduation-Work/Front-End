@@ -68,26 +68,23 @@ Operator는 현장에서 로봇을 운용하고 미션을 수행하는 역할입
 ### 1. 미션 선택
 
 1. 로그인 후 미션 목록이 표시됩니다.
-2. 수행할 미션을 선택합니다.
-3. **[다음]** 버튼을 클릭하여 구역 선택 화면으로 이동합니다.
+2. 수행할 미션을 선택합니다
 
-<img src="./images/mission_select.png" width="700" />
+<img src="./ares-frontend/images/mission_select.png" width="700" />
 
 ### 2. 구역 선택
 
 1. 선택한 미션에 해당하는 구역 목록이 표시됩니다.
 2. 작업을 진행할 구역을 선택합니다.
-3. **[다음]** 버튼을 클릭하여 로봇 선택 화면으로 이동합니다.
 
-<img src="./images/zone_select.png" width="700" />
+<img src="./ares-frontend/images/zone_select.png" width="700" />
 
 ### 3. 로봇 선택
 
 1. 선택한 구역에서 사용 가능한 로봇 목록이 표시됩니다.
 2. 사용할 로봇을 선택합니다.
-3. **[시작]** 버튼을 클릭하면 메인 화면으로 이동합니다.
 
-<img src="./images/robot_select.png" width="700" />
+<img src="./ares-frontend/images/robot_select.png" width="700" />
 
 ### 4. 메인 화면
 
@@ -99,7 +96,7 @@ Operator는 현장에서 로봇을 운용하고 미션을 수행하는 역할입
 
 > 📌 현재 API 연동 상태로 제공되며, 세부 마커 기능은 추후 업데이트 예정입니다.
 
-<img src="./images/main.png" width="700" />
+<img src="./ares-frontend/images/main.png" width="700" />
 
 #### 4-2. 구역 중단
 
@@ -107,7 +104,7 @@ Operator는 현장에서 로봇을 운용하고 미션을 수행하는 역할입
 2. 확인 팝업이 표시되면 **[확인]** 을 클릭합니다.
 3. 해당 구역의 로봇 작동이 일시 중단됩니다.
 
-<img src="./images/zone_interrupted.png" width="700" />
+<img src="./ares-frontend/images/zone_interrupted.png" width="700" />
 
 #### 4-3. 구역 종료
 
@@ -117,7 +114,7 @@ Operator는 현장에서 로봇을 운용하고 미션을 수행하는 역할입
 
 > ⚠️ 구역 종료 후에는 해당 미션을 재개할 수 없습니다. 신중하게 클릭하세요.
 
-<img src="./images/zone_termination.png" width="700" />
+<img src="./ares-frontend/images/zone_termination.png" width="700" />
 
 ### 5. 실시간 모니터링 및 로봇조종 탭
 
@@ -138,7 +135,7 @@ Operator는 현장에서 로봇을 운용하고 미션을 수행하는 역할입
 
 현장 환경 정보와 로봇 카메라 피드를 실시간으로 확인할 수 있습니다.
 
-<img src="./images/monitoring.png" width="700" />
+<img src="./ares-frontend/images/monitoring.png" width="700" />
 
 ---
 
@@ -156,7 +153,7 @@ Admin은 시스템 전반을 관리하는 역할입니다.
 2. 미션 지역 및 미션 내용을 입력합니다.
 3. **[등록]** 버튼을 클릭하여 등록을 완료합니다.
 
-<img src="./images/mission_add.png" width="700" />
+<img src="./ares-frontend/images/mission_add.png" width="700" />
 
 #### 1-2. 미션 구역 설정
 
@@ -164,15 +161,15 @@ Admin은 시스템 전반을 관리하는 역할입니다.
 2. 구역을 입력합니다.
 3. **[설정]** 버튼을 클릭하여 구역 설정을 완료합니다.
 
-<img src="./images/zone_add.png" width="700" />
+<img src="./ares-frontend/images/zone_add.png" width="700" />
 
 #### 1-3. 미션 완료 처리 및 삭제
 
 - **완료 처리**: 해당 미션의 **[완료]** 버튼 클릭 → 확인 팝업에서 **[확인]** 클릭
-<img src="./images/complete.png" width="700" />
+<img src="./ares-frontend/images/complete.png" width="700" />
 
 - **삭제**: 해당 미션의 **[삭제]** 버튼 클릭 → 확인 팝업에서 **[확인]** 클릭
-<img src="./images/complete2.png" width="700" />
+<img src="./ares-frontend/images/mission_delete.png" width="700" />
 
 > ⚠️ 삭제된 미션 데이터는 복구할 수 없습니다.
 
@@ -185,7 +182,7 @@ Admin은 시스템 전반을 관리하는 역할입니다.
 1. **[로봇 관리]** 탭에서 **[로봇 고유 식별 번호]** 를 입력합니다.
 2. **[저장]** 버튼을 클릭하여 등록을 완료합니다.
 
-<img src="./images/robot_add.png" width="700" />
+<img src="./ares-frontend/images/robot_add.png" width="700" />
 
 #### 2-2. 로봇 목록 삭제
 
@@ -193,7 +190,7 @@ Admin은 시스템 전반을 관리하는 역할입니다.
 
 > ⚠️ 삭제된 로봇 정보는 복구할 수 없습니다.
 
-<img src="./images/robot_delete.png" width="700" />
+<img src="./ares-frontend/images/robot_delete.png" width="700" />
 
 ### 3. 사용자 관리
 
@@ -206,7 +203,7 @@ Admin은 시스템 전반을 관리하는 역할입니다.
 
 > 📌 승인된 사용자 목록에서 역할(Admin/Operator) 및 상태를 확인할 수 있습니다.
 
-<img src="./images/admin_list.png" width="700" />
+<img src="./ares-frontend/images/admin_list.png" width="700" />
 
 ### 4. 전체 관제 대시보드
 
@@ -222,6 +219,6 @@ Admin은 시스템 전반을 관리하는 역할입니다.
 1. 관제 대시보드에서 확인할 미션 또는 구역을 선택합니다.
 2. 해당 구역의 실시간 스트리밍 화면이 표시됩니다.
 
-<img src="./images/dashboard.png" width="700" />
+<img src="./ares-frontend/images/dashboard.png" width="700" />
 
 ---
