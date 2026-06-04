@@ -169,7 +169,7 @@ Admin은 시스템 전반을 관리하는 역할입니다.
 <img src="./ares-frontend/images/complete.png" width="700" />
 
 - **삭제**: 해당 미션의 **[삭제]** 버튼 클릭 → 확인 팝업에서 **[확인]** 클릭
-<img src="./ares-frontend/images/complete2.png" width="700" />
+<img src="./ares-frontend/images/mission_delete.png" width="700" />
 
 > ⚠️ 삭제된 미션 데이터는 복구할 수 없습니다.
 
