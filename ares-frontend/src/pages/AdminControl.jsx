@@ -31,7 +31,15 @@ function AdminControl() {
   }, []);
 
   // 1. 진행중인 미션만 필터링
-  const activeMissions = missions ? missions.filter(m => m.status === "진행중") : [];
+  const activeMissions = missions ? missions.filter(m => m.status === "IN_PROGRESS") : [];
+
+    useEffect(() => {
+    console.log("전체 미션:", missions);
+    console.log("진행중 미션:", activeMissions);
+    if (missions) {
+      missions.forEach(m => console.log(`미션 "${m.text}" status 값:`, JSON.stringify(m.status)));
+    }
+  }, [missions]);
 
   // 2. 선택된 미션 객체 찾기
   const currentMission = activeMissions.find(m => m.id === Number(selectedMissionId) || m.id === selectedMissionId);
@@ -40,7 +48,7 @@ function AdminControl() {
   const activeZones = currentMission ? currentMission.zones.filter(z => z.operator !== null) : [];
 
   // 4. 선택된 구역 객체 찾기
-  const currentZone = activeZones.find(z => z.zoneId === selectedZoneId || z.zoneId === Number(selectedZoneId));
+const currentZone = activeZones.find(z => z.id === Number(selectedZoneId) || z.id === selectedZoneId);
 
   // 미션이 변경되면 선택되어 있던 구역 초기화
   const handleMissionChange = (e) => {
@@ -86,7 +94,7 @@ function AdminControl() {
               <select value={selectedMissionId} onChange={handleMissionChange}>
                 <option value=""> 미션을 선택하세요 </option>
                 {activeMissions.map(m => (
-                  <option key={m.id} value={m.id}>{m.text}</option>
+                  <option key={m.id} value={m.id}>{m.sido} {m.sigungu} {m.dong}</option>
                 ))}
               </select>
             </div>
@@ -100,7 +108,7 @@ function AdminControl() {
               >
                 <option value=""> 관제 구역을 선택하세요 </option>
                 {activeZones.map(z => (
-                  <option key={z.zoneId} value={z.zoneId}>{z.name} [{z.operator} 관리자]</option>
+                  <option key={z.id} value={z.id}>{z.zoneName} [{z.operator} 관리자]</option>
                 ))}
               </select>
             </div>
@@ -139,7 +147,7 @@ function AdminControl() {
               <div className="feed_video_overlay">
                 <div className="overlay_left">
                   <span className="card_rec_dot">● LIVE</span>
-                  <span className="zone_location_tag">{currentMission?.text} ➔ {currentZone.name}</span>
+                  <span className="zone_location_tag">{currentMission?.sido} {currentMission?.sigungu} {currentMission?.dong} ➔ {currentZone.zoneName}</span>
                 </div>
                 <span className="card_resolution">{isFullscreen ? "FHD" : "HD"}</span>
               </div>
