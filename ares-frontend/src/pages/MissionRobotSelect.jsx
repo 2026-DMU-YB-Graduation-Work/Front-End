@@ -5,7 +5,13 @@ import { useMissions } from '../context/MissionContext';
 
 function MissionRobotSelect({ setSelection }) {
   const navigate = useNavigate();
-  const { missions, availableRobots, assignOperatorAndRobot } = useMissions();
+  const { 
+    missions, 
+    availableRobots, 
+    assignOperatorAndRobot, 
+    fetchMissions, 
+    fetchAvailableRobots 
+  } = useMissions();
 
   const currentOperator = localStorage.getItem("username") || "현장 운영자";
 
@@ -26,6 +32,18 @@ function MissionRobotSelect({ setSelection }) {
     return saved ? saved : { missionId: null, zoneId: null, robotId: null };
   });
 
+  useEffect(() => {
+    fetchMissions();
+    fetchAvailableRobots();
+
+    const interval = setInterval(() => {
+      fetchMissions();
+      fetchAvailableRobots();
+    }, 5000); 
+
+    return () => clearInterval(interval); 
+  }, []);
+
   // 💡 step 이동 및 스토리지 저장 로직 통합 정돈
   useEffect(() => {
     sessionStorage.setItem('temp_select_step', JSON.stringify(localSelection));
@@ -41,7 +59,6 @@ function MissionRobotSelect({ setSelection }) {
   });
 
   const selectHandler = async (key, value) => {
-    // 💡 세션 스토리지에 저장되어 있는 가장 확실한 최신 데이터를 기반으로 베이스를 잡습니다.
     const currentSaved = getSessionValue('temp_select_step') || localSelection;
     const updated = { ...currentSaved, [key]: value };
     
@@ -53,8 +70,6 @@ function MissionRobotSelect({ setSelection }) {
       setStep(3);
     } else {
       // 💡 3단계: 로봇 선택 완료 시점
-      
-      // [🚨 방어 코드 검증 체계 강화]
       if (!updated.zoneId) {
         alert("선택된 구역 정보가 올바르지 않습니다. 구역 선택 단계로 돌아갑니다.");
         setStep(2);
@@ -67,15 +82,15 @@ function MissionRobotSelect({ setSelection }) {
 
       // 백엔드 API 통신
       if (assignOperatorAndRobot) {
-    try {
-      // 인자 순서: zoneId, operator, robotId
-      await assignOperatorAndRobot(updated.zoneId, currentOperator, value);        
-    } catch (error) {
-      console.error("배정 API 호출 실패:", error);
-      alert("서버 통신 중 오류가 발생했습니다.");
-      return;
-    }
-  }
+        try {
+          await assignOperatorAndRobot(updated.zoneId, currentOperator, value);        
+          await Promise.all([fetchMissions(), fetchAvailableRobots()]);
+        } catch (error) {
+          console.error("배정 API 호출 실패:", error);
+          alert("서버 통신 중 오류가 발생했습니다.");
+          return;
+        }
+      }
 
       sessionStorage.removeItem('temp_select_step');
       alert("미션, 구역 및 투입 로봇 배정이 완료되었습니다!");
@@ -87,9 +102,8 @@ function MissionRobotSelect({ setSelection }) {
     if (window.confirm("현재 배정된 관제를 종료하고 미션을 해제하시겠습니까?")) {
       if (assignOperatorAndRobot && localSelection.zoneId) {
         try {
-          // 💡 인자 순서 매핑: zoneId만 정확히 넘기고 operator와 robotId는 null 전달
           await assignOperatorAndRobot(localSelection.zoneId, null, null);
-          
+          await Promise.all([fetchMissions(), fetchAvailableRobots()]);
           sessionStorage.removeItem('current_selection');
           sessionStorage.removeItem('temp_select_step');
           setSelection({ missionId: null, zoneId: null, robotId: null });

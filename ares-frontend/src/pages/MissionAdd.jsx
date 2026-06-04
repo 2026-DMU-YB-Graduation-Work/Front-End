@@ -10,6 +10,8 @@ function MissionAdd() {
     const [selectGunGu, setSelectGunGu] = useState("");
     const [selectDong, setSelectDong] = useState("");
     const [selectedMissionId, setSelectedMissionId] = useState(null);
+    const [selectedCompletedMission, setSelectedCompletedMission] = useState(null);
+    const [activeTab, setActiveTab] = useState("ACTIVE");
 
     const { missions, addMission, deleteMission, addZoneToMission, deleteZoneFromMission, completeMission } = useMissions();
 
@@ -143,7 +145,23 @@ function MissionAdd() {
                 </form>
             </div>
 
-            <div className="mission_list">
+            <div className="mission_tab_menu">
+                <button
+                    className={activeTab === "ACTIVE" ? "mission_tab_item active" : "mission_tab_item"}
+                    onClick={() => setActiveTab("ACTIVE")}
+                >
+                    현재 미션 <span className="mission_count">{activeMissions.length}</span>
+                </button>
+                <button
+                    className={activeTab === "COMPLETED" ? "mission_tab_item active" : "mission_tab_item"}
+                    onClick={() => setActiveTab("COMPLETED")}
+                >
+                    완료된 미션 <span className="mission_count complete">{completedMissions.length}</span>
+                </button>
+            </div>
+
+            {activeTab === "ACTIVE" &&(
+                <div className="mission_list">
                 <h3>현재 미션 목록 <span className="mission_count">{activeMissions.length}</span></h3>
                 <div className="mission_grid">
                     {activeMissions.length > 0 ? (
@@ -163,8 +181,8 @@ function MissionAdd() {
                                     <div className="card_header">
                                         <span className="mission_date">{formatDate(mission.startedAt)}</span>
                                         <div className="action_btns">
-                                            <button onClick={(e) => completeMissionHandler(mission.id, e)} className="complete_mini_btn" style={{marginRight: '8px', fontSize:'11px', padding:'2px 6px', cursor:'pointer'}}>완료</button>
-                                            <button onClick={(e) => deleteMissionHandler(mission.id, e)} className="delete_btn">×</button>
+                                            <button onClick={(e) => completeMissionHandler(mission.id, e)} className="complete_mini_btn">완료</button>
+                                            <button onClick={(e) => deleteMissionHandler(mission.id, e)} className="delete_btn">삭제</button>
                                         </div>
                                     </div>
                                     <p className="card_text"><strong>[{mission.sido} {mission.sigungu} {mission.dong}]</strong><br/>{mission.description}</p>
@@ -206,19 +224,24 @@ function MissionAdd() {
                                             </form>
                                         </div>
                                     )}
-                                    <div className="card_footer" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                    <div className="card_footer">
                                         <span className="status_badge">
                                             {mission.zones && mission.zones.length > 0 ? `구역 ${mission.zones.length}개 설정됨` : "구역 설정 대기"}
                                         </span>
                                         
-                                        <span className={`state_tag ${mission.status}`} style={{
-                                            fontSize: '11px', fontWeight: 'bold', padding: '3px 8px', borderRadius: '12px',
-                                            backgroundColor: mission.status === 'IN_PROGRESS' ? '#eff6ff' : '#fff7ed',
-                                            color: mission.status === 'IN_PROGRESS' ? '#2563eb' : '#ea580c',
-                                            border: `1px solid ${mission.status === 'IN_PROGRESS' ? '#bfdbfe' : '#ffedd5'}`
-                                        }}>
-                                            {mission.status === 'IN_PROGRESS' ? '진행중' : '대기중'}
-                                        </span>
+                                        {(() => {
+                                            const hasOperator = mission.zones && mission.zones.some(z => z.operator);
+                                            return (
+                                                <span className={`state_tag ${hasOperator ? 'IN_PROGRESS' : 'PENDING'}`} style={{
+                                                    fontSize: '11px', fontWeight: 'bold', padding: '3px 8px', borderRadius: '12px',
+                                                    backgroundColor: hasOperator ? '#eff6ff' : '#fff7ed',
+                                                    color: hasOperator ? '#2563eb' : '#ea580c',
+                                                    border: `1px solid ${hasOperator ? '#bfdbfe' : '#ffedd5'}`
+                                                }}>
+                                                    {hasOperator ? '진행중' : '대기중'}
+                                                </span>
+                                            );
+                                        })()}
                                     </div>
                                 </div>
                             );         
@@ -228,27 +251,27 @@ function MissionAdd() {
                     )}
                 </div>
             </div>
-            
-            <hr className="section_divider" />
+            )}
 
-            <div className="mission_list completed_list">
+            {activeTab === "COMPLETED" &&(
+                    <div className="mission_list">
                 <h3>완료된 미션 이력 <span className="mission_count complete">{completedMissions.length}</span></h3>
                 <div className="mission_grid">
                     {completedMissions.length > 0 ? (
                         completedMissions.map((mission) => {
                             return (
-                                <div key={mission.id} className="mission_card completed_card">
+                                <div key={mission.id} className="mission_card completed_card"
+                                    onClick={() => setSelectedCompletedMission(mission)}
+                                    style={{ cursor: 'pointer' }}
+                                >
                                     <div className="card_header">
                                         <span className="mission_date">{formatDate(mission.startedAt)}</span>
-                                        <button onClick={(e) => deleteMissionHandler(mission.id, e)} className="delete_btn">×</button>
+                                        <button onClick={(e) => deleteMissionHandler(mission.id, e)} className="delete_btn">삭제</button>
                                     </div>
                                     <p className="card_text"><strong>[{mission.sido} {mission.sigungu} {mission.dong}]</strong><br/>{mission.description}</p>
                                     <div className="card_footer">
                                         <span className="status_badge">상황 종료됨</span>
-                                        <span className="state_tag 완료" style={{
-                                            fontSize: '11px', fontWeight: 'bold', padding: '3px 8px', borderRadius: '12px',
-                                            backgroundColor: '#f1f5f9', color: '#64748b', border: '1px solid #cbd5e1'
-                                        }}>완료</span>
+                                        <span className="state_tag completed_tag">완료</span>
                                     </div>
                                 </div>
                             );
@@ -256,9 +279,64 @@ function MissionAdd() {
                     ) : (
                         <div className="no_mission">이전 완료 이력이 존재하지 않습니다.</div>
                     )}
+                    {selectedCompletedMission && (
+                        <div className="modal_overlay" onClick={() => setSelectedCompletedMission(null)}>
+                            <div className="modal_box" onClick={(e) => e.stopPropagation()}>
+                                <div className="modal_header">
+                                    <h3>미션 이력 상세</h3>
+                                    <button className="modal_close_btn" onClick={() => setSelectedCompletedMission(null)}>×</button>
+                                </div>
+                                <div className="modal_body">
+                                    <div className="modal_info_grid">
+                                        <div className="modal_info_item">
+                                            <span className="modal_label">지역</span>
+                                            <span className="modal_value">{selectedCompletedMission.sido} {selectedCompletedMission.sigungu} {selectedCompletedMission.dong}</span>
+                                        </div>
+                                        <div className="modal_info_item">
+                                            <span className="modal_label">미션 정보</span>
+                                            <span className="modal_value">{selectedCompletedMission.description}</span>
+                                        </div>
+                                        <div className="modal_info_item">
+                                            <span className="modal_label">시작 시각</span>
+                                            <span className="modal_value">{formatDate(selectedCompletedMission.startedAt)}</span>
+                                        </div>
+                                        <div className="modal_info_item">
+                                            <span className="modal_label">종료 시각</span>
+                                            <span className="modal_value">{formatDate(selectedCompletedMission.endedAt)}</span>
+                                        </div>
+                                    </div>
+                                    <div className="modal_zone_section">
+                                        <p className="modal_zone_title">구역 현황</p>
+                                        {selectedCompletedMission.zones && selectedCompletedMission.zones.length > 0 ? (
+                                            <div className="modal_zone_list">
+                                                {selectedCompletedMission.zones.map(zone => (
+                                                    <div key={zone.id} className="modal_zone_item">
+                                                        <span className="modal_zone_name">{zone.zoneName}</span>
+                                                        <span className="modal_zone_operator">👤 {zone.operator || '미배정'}</span>
+                                                        <span className="modal_zone_robot">🤖 {zone.robotId || '미배정'}</span>
+                                                        <span className="modal_zone_status">
+                                                            {zone.status === 'COMPLETED' ? '완료' :
+                                                            zone.status === 'RUNNING' ? '진행중' :
+                                                            zone.status === 'ABORTED' ? '중단' : '대기'}
+                                                        </span>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        ) : (
+                                            <p className="no_zone_text">구역 정보 없음</p>
+                                        )}
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    )}
                 </div>
             </div>
+            )}
+
+            
         </div>
+        
     );
 }
 

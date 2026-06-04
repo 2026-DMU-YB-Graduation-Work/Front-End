@@ -26,7 +26,10 @@ function Monitoring({ isLive, startStream, stopStream, selection, resetSelection
 
   const currentMission = missions.find(m => m.id === selection.missionId || m.id === Number(selection.missionId));
   const currentZone = currentMission?.zones?.find(z => z.id === selection.zoneId || z.zoneId === Number(selection.zoneId));
-
+  const [logs, setLogs] = useState(()=>{
+      const logSave = localStorage.getItem("ares_log");
+      return logSave ? JSON.parse(logSave) : [];
+    })
 
   // 시계 업데이트 및 ESC 키 감지
   useEffect(() => {
@@ -93,6 +96,7 @@ function Monitoring({ isLive, startStream, stopStream, selection, resetSelection
     setIsFull(!isFull);
   };
 
+  
 
   //로봇 연결종료
   const stopStreamHandler = () => {
@@ -110,6 +114,85 @@ function Monitoring({ isLive, startStream, stopStream, selection, resetSelection
       navigate('/select'); 
     }
   };
+
+    const handleAbortZone = async () => {
+    if (!selection?.zoneId) {
+      alert("선택된 구역 정보가 없습니다.");
+      return;
+    }
+
+    if (!window.confirm("현재 구역 탐색을 중단하시겠습니까?\n(로봇 해제 후 다시 선택 및 재개가 가능합니다.)")) {
+      return;
+    }
+
+    try {
+      const token = localStorage.getItem("token");
+      const response = await fetch(`http://localhost:8086/api/missions/zones/${selection.zoneId}/abort`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+         }
+      });
+
+      if (response.ok) {
+        alert("구역 탐색이 중단되었습니다.");
+        setLogs(prev => [{
+          id: Date.now(),
+          message: `${currentZone?.zoneName || '구역'} 탐색 중단 처리됨`,
+          time: new Date().toLocaleString(),
+          type: "orange"
+        }, ...prev].slice(0,5));
+        resetSelection();
+        navigate('/select'); 
+      } else {
+        const errorText = await response.text();
+        alert(`중단 처리 실패: ${errorText}`);
+      }
+    } catch (error) {
+      console.error("API 호출 중 에러 발생:", error);
+      alert("서버와 통신 중 오류가 발생했습니다.");
+    }
+  };
+
+  const handleCompleteZone = async () => {
+    if (!selection?.zoneId) {
+      alert("선택된 구역 정보가 없습니다.");
+      return;
+    }
+
+    if (!window.confirm("현재 구역 탐색을 최종 종료하시겠습니까?\n(종료 후 이 구역은 다시 탐색할 수 없습니다.)")) {
+      return;
+    }
+
+    try {
+      const token = localStorage.getItem("token");
+      const response = await fetch(`http://localhost:8086/api/missions/zones/${selection.zoneId}/complete`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+         }
+      });
+
+      if (response.ok) {
+        alert("구역 탐색이 완료되어 종료되었습니다.");
+        setLogs(prev => [{
+          id: Date.now(),
+          message: `${currentZone?.zoneName || '구역'} 탐색 최종 종료`,
+          time: new Date().toLocaleString(),
+          type: "green"
+        }, ...prev].slice(0,5));
+        resetSelection();
+        navigate('/select');
+      } else {
+        const errorText = await response.text();
+        alert(`종료 처리 실패: ${errorText}`);
+      }
+    } catch (error) {
+      console.error("API 호출 중 에러 발생:", error);
+      alert("서버와 통신 중 오류가 발생했습니다.");
+    }
+  };
+  
 
   return (
     <div className="monitoring_container">
@@ -129,7 +212,7 @@ function Monitoring({ isLive, startStream, stopStream, selection, resetSelection
           {/* status_control_right 영역 교체 */}
             <div className="status_control_right">
               <button
-                onClick={() => {/* 탐색 일시 중단 핸들러 */}}
+                onClick={handleAbortZone}
                 className="ctrl_btn ctrl_btn_pause"
               >
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
@@ -140,7 +223,7 @@ function Monitoring({ isLive, startStream, stopStream, selection, resetSelection
               </button>
 
               <button
-                onClick={stopStreamHandler}
+                onClick={handleCompleteZone}
                 className="ctrl_btn ctrl_btn_terminate"
               >
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
