@@ -80,18 +80,7 @@
     margin-top: 20px;
 }
 
-.mission_card {
-    background: white;
-    border-radius: 16px;
-    padding: 20px;
-    border: 1px solid #e2e8f0;
-    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.03);
-    transition: transform 0.2s;
-}
 
-.mission_card:hover {
-    transform: translateY(-5px);
-}
 
 .card_header {
     display: flex;
@@ -99,20 +88,55 @@
     margin-bottom: 15px;
 }
 
+.card_footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
 .mission_date {
     font-size: 12px;
     color: #94a3b8;
 }
 
-.delete_btn {
-    background: none;
-    border: none;
-    color: #cbd5e1;
-    font-size: 20px;
+.complete_mini_btn {
+    font-size: 12px;
+    padding: 4px 10px;
     cursor: pointer;
+    background-color: #f0fdf4;
+    color: #16a34a;
+    border: 1px solid #bbf7d0;
+    border-radius: 6px;
+    font-weight: 700;
+    margin-right: 6px;
+}
+
+.complete_mini_btn:hover {
+    background-color: #dcfce7;
+}
+
+.delete_btn {
+    font-size: 12px;
+    padding: 4px 10px;
+    cursor: pointer;
+    background-color: #f8fafc;
+    color: #64748b;
+    border: 1px solid #e2e8f0;
+    border-radius: 6px;
+    font-weight: 700;
 }
 
 .delete_btn:hover {
+    background-color: #f1f5f9;
+    color: #ef4444;
+    border-color: #fecaca;
+}
+
+.delete_com_btn{
+    border: none;
+    background: none;
+}
+.delete_com_btn:hover{
     color: #ef4444;
 }
 
@@ -163,13 +187,6 @@
     border-color: #e2e8f0;
     cursor: not-allowed;
 }
-
-.mission_card.selected {
-    border-color: #3b82f6;
-    box-shadow: 0 4px 12px rgba(59, 130, 246, 0.08);
-    background: #f8fafc;
-}
-
 
 .card_zone_section {
     border-top: 1px solid #e2e8f0;
@@ -251,35 +268,44 @@
     font-size: 13px;
 }
 
-.section_divider {
-  margin: 40px 0;
-  border: none;
-  border-top: 1px dashed #cbd5e1;
+.mission_tab_menu {
+    max-width: 1000px;
+    margin: 30px auto 0;
+    display: flex;
+    gap: 4px;
+    border-bottom: 2px solid #e2e8f0;
 }
 
-.mission_card.completed_card {
-  opacity: 0.6;
-  background-color: #f8fafc;
-  border: 1px solid #e2e8f0;
+.mission_tab_item {
+    padding: 10px 20px;
+    border: none;
+    background: none;
+    font-size: 14px;
+    font-weight: 600;
+    color: #94a3b8;
+    cursor: pointer;
+    border-bottom: 2px solid transparent;
+    margin-bottom: -2px;
+    transition: all 0.2s;
 }
 
-.mission_card.completed_card .card_header .mission_date {
-  color: #94a3b8;
+.mission_tab_item:hover {
+    color: #475569;
 }
 
-.mission_card.completed_card .card_text {
-  text-decoration: line-through;
-  color: #94a3b8;
+.mission_tab_item.active {
+    color: #2563eb;
+    border-bottom: 2px solid #2563eb;
 }
 
-.mission_card.completed_card .card_footer .status_badge {
-  color: #94a3b8;
-}
-
-.state_tag.완료 {
-  background-color: #f1f5f9;
-  color: #64748b;
-  border: 1px solid #cbd5e1;
+.state_tag.completed_tag {
+    font-size: 11px;
+    font-weight: bold;
+    padding: 3px 8px;
+    border-radius: 12px;
+    background-color: #f0fdf4;
+    color: #16a34a;
+    border: 1px solid #bbf7d0;
 }
 
 
@@ -295,4 +321,191 @@
         padding: 14px 0;
         text-align: center;
     }
+}
+
+.mission_card {
+    background: white;
+    border-radius: 16px;
+    padding: 20px;
+    border: 1px solid #e2e8f0;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.03);
+    transition: transform 0.2s;
+}
+
+.mission_card:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
+}
+
+.mission_card.selected {
+    border-color: #3b82f6;
+    box-shadow: 0 4px 12px rgba(59, 130, 246, 0.08);
+    background: #f8fafc;
+}
+
+.mission_card.completed_card {
+    background: white;
+    border: 1px solid #e2e8f0;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.03);
+    cursor: pointer;
+}
+
+.mission_card.completed_card:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
+}
+
+.modal_overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.4);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 1000;
+}
+.modal_overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.5);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 1000;
+}
+
+.modal_box {
+    background: white;
+    border-radius: 20px;
+    width: 520px;
+    max-width: 90vw;
+    max-height: 80vh;
+    overflow-y: auto;
+    box-shadow: 0 24px 48px rgba(0, 0, 0, 0.2);
+}
+
+.modal_header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 10px 28px;
+    border-bottom: 1px solid #e2e8f0;
+    top: 0;
+    background: white;
+    z-index: 1;
+}
+
+.modal_header h3 {
+    font-size: 17px;
+    font-weight: 800;
+    color: #0f172a;
+    margin: 0;
+}
+
+.modal_close_btn {
+    background: #f1f5f9;
+    border: none;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    font-size: 16px;
+    color: #64748b;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: background 0.2s;
+}
+
+.modal_close_btn:hover {
+    background: #e2e8f0;
+    color: #0f172a;
+}
+
+.modal_body {
+    padding: 24px 28px;
+}
+
+.modal_info_grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    margin-bottom: 24px;
+    padding-bottom: 24px;
+    border-bottom: 1px solid #e2e8f0;
+}
+
+.modal_info_item {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.modal_label {
+    font-size: 11px;
+    font-weight: 700;
+    color: #94a3b8;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+
+.modal_value {
+    font-size: 14px;
+    color: #1e293b;
+    font-weight: 600;
+}
+
+.modal_zone_section {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.modal_zone_title {
+    font-size: 13px;
+    font-weight: 700;
+    color: #475569;
+}
+
+.modal_zone_list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.modal_zone_item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 12px 16px;
+}
+
+.modal_zone_name {
+    font-size: 13px;
+    font-weight: 700;
+    color: #1e293b;
+    flex: 1;
+}
+
+.modal_zone_operator {
+    font-size: 12px;
+    color: #64748b;
+}
+
+.modal_zone_robot {
+    font-size: 12px;
+    color: #64748b;
+}
+
+.modal_zone_status {
+    font-size: 11px;
+    font-weight: 700;
+    padding: 3px 10px;
+    border-radius: 20px;
+    background: #eff6ff;
+    color: #2563eb;
+    border: 1px solid #bfdbfe;
 }
