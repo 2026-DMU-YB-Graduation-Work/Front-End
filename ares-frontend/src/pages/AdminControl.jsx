@@ -33,14 +33,6 @@ function AdminControl() {
   // 1. 진행중인 미션만 필터링
   const activeMissions = missions ? missions.filter(m => m.status === "IN_PROGRESS") : [];
 
-    useEffect(() => {
-    console.log("전체 미션:", missions);
-    console.log("진행중 미션:", activeMissions);
-    if (missions) {
-      missions.forEach(m => console.log(`미션 "${m.text}" status 값:`, JSON.stringify(m.status)));
-    }
-  }, [missions]);
-
   // 2. 선택된 미션 객체 찾기
   const currentMission = activeMissions.find(m => m.id === Number(selectedMissionId) || m.id === selectedMissionId);
 
