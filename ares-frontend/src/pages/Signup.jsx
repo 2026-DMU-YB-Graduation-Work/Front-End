@@ -6,6 +6,7 @@ import { useNavigate } from "react-router-dom";
 function Signup(){
     const [id, setId] =useState("");
     const [password, setPassword] = useState("");
+    const [passwordCheck, setpasswordCheck] = useState("");
     const [name, setName] = useState("");
     const [phone, setPhone] = useState("");
     const [role, setRole] = useState("OPERATOR");
@@ -23,6 +24,11 @@ function Signup(){
             return;
         }
 
+        //비밀번호 체크
+        if (password !== passwordCheck) {  
+            return;
+        }
+
         try{
             const response = await fetch("http://localhost:8086/api/auth/register",{
                 method : "POST",
@@ -32,6 +38,7 @@ function Signup(){
                 body : JSON.stringify({
                     username: id,
                     password: password,
+                    passwordCheck: passwordCheck,
                     role: role,
                     name: name,      
                     phone: phone
@@ -78,6 +85,20 @@ function Signup(){
                         placeholder="비밀번호를 입력하세요"
                         onChange={(e)=>setPassword(e.target.value)}/>
                     </div>
+                    <div className="input_group">
+                        <label>비밀번호 확인</label>
+                        <input 
+                        type="password" 
+                        className="pw_input" 
+                        placeholder="비밀번호를 다시 입력하세요"
+                        onChange={(e) => setpasswordCheck(e.target.value)}/>
+                        {passwordCheck && password !== passwordCheck && (
+                            <span className="error_msg">비밀번호가 일치하지 않습니다.</span>
+                        )}
+                        {passwordCheck && password === passwordCheck && (
+                            <span className="success_msg">✓ 비밀번호가 일치합니다.</span>
+                        )}
+                    </div>
 
                     <div className="input_group">
                         <label>이름</label>
@@ -114,7 +135,7 @@ function Signup(){
                         </select>
                     </div>
 
-                    {message && <p className="error">{message}</p>}
+                    {message && <p className="error_msg">{message}</p>}
 
                     <button type="submit" className="signup_btn">회원가입 요청</button>
                 </form>
