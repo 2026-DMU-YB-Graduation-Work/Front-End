@@ -164,7 +164,8 @@ function MissionRobotSelect({ setSelection }) {
           <p className="section_subtitle">선택한 미션 현장에서 본인이 진입할 세부 구역을 선택하세요.</p>
           <div className="card_grid">
             {selectedMission && selectedMission.zones && selectedMission.zones.map((z) => {
-              const isTaken = z.operator !== null && z.operator !== undefined && z.operator !== "";
+              const isTaken = z.operator !== null && z.operator !== undefined && z.operator !== ""
+              || z.status === 'COMPLETED';
 
               return (
                 <div
@@ -175,7 +176,8 @@ function MissionRobotSelect({ setSelection }) {
                   <span className='zone_tag'>Zone</span>
                   <h3 className='card_title'>{z.zoneName}</h3>
                   <span className='action_label'>
-                    {isTaken ? `배정 불가 (${z.operator})` : '선택하기'}
+                    {z.status === 'COMPLETED' ? '탐색 완료' :
+                    isTaken ? `배정 불가 (${z.operator})` : '선택하기'}
                   </span>
                 </div>
               );

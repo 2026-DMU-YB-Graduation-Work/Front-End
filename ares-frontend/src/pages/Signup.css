@@ -106,6 +106,12 @@
 .error_msg {
     color: #ff4d4f;
     font-size: 12px;
-    margin-top: 4px;
+    margin-top: 10px;
+    display: block;
+}
+.success_msg {
+    color: #22c55e;
+    font-size: 12px;
+    margin-top: 10px;
     display: block;
 }
