@@ -39,7 +39,7 @@ const RobotController = ({ robotId }) => {
             const key = event.key.toLowerCase();
             switch (key) {
                 case 'w': sendMoveCommand('WALK'); break;
-                case 's': sendMoveCommand('STOP'); break;
+                case 's': sendMoveCommand('BACKWARD'); break;
                 case 'a': sendMoveCommand('TURN_LEFT'); break;
                 case 'd': sendMoveCommand('TURN_RIGHT'); break;
                 default: break;
