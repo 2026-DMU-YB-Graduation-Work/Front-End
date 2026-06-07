@@ -51,12 +51,15 @@ function MissionAdd() {
             description: missionText
         };
 
-        await addMission(missionData);
-
-        setMissionText(""); 
-        setSelectSido("");
-        setSelectGunGu("");
-        setSelectDong("");
+        try {
+            await addMission(missionData);
+            setMissionText("");
+            setSelectSido("");
+            setSelectGunGu("");
+            setSelectDong("");
+        } catch {
+            // 입력값은 유지해 재로그인 후 다시 등록할 수 있게 합니다.
+        }
     };
 
     const deleteMissionHandler = (id, e) => {

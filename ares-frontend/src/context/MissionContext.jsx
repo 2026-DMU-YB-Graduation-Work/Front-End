@@ -51,9 +51,15 @@ export function MissionProvider({ children }) {
         }
       );
       setMissions(prev => [response.data, ...prev]);
+      return response.data;
     } catch (error) {
       console.error("미션 등록 실패:", error);
-      alert("서버 오류로 미션을 등록하지 못했습니다.");
+      if (error.response?.status === 401 || error.response?.status === 403) {
+        alert("로그인 인증이 만료되었거나 권한이 없습니다. 다시 로그인해주세요.");
+      } else {
+        alert(error.response?.data || "서버 오류로 미션을 등록하지 못했습니다.");
+      }
+      throw error;
     }
   };
 
