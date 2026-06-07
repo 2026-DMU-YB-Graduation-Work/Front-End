@@ -4,12 +4,8 @@ import './Main.css';
 import PatientList from '../components/PatientList';
 import { useMissions } from '../context/MissionContext';
 
-function Main({ isLive, selection, user, resetSelection }) {
-  const PI_IP = "172.16.101.161"; 
-  const streamUrl = `http://${PI_IP}:5000/video_feed`;
-
+function Main({ isLive, imageSrc, selection, user, resetSelection }) {
   const navigate = useNavigate();
-  const [selectedVictim, setSelectedVictim] = useState(null);
   const [currentTime, setCurrentTime] = useState(new Date().toLocaleTimeString());
 
   const { missions } = useMissions();
@@ -274,7 +270,7 @@ function Main({ isLive, selection, user, resetSelection }) {
             </Link>
             <div className="stream_display">
               {isLive ? (
-                <img src={streamUrl} alt="ARES Stream" className="live_feed" />
+                <img src={imageSrc} alt="ARES Stream" className="live_feed" />
               ) : (
                 <span className="placeholder_text">관제 페이지에서 모니터링을 시작해주세요.</span>
               )}

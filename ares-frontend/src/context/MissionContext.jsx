@@ -1,9 +1,10 @@
 import React, { createContext, useState, useContext, useEffect } from 'react';
 import axios from 'axios';
+import { API_URL } from '../config';
 
 const MissionContext = createContext();
-const API_BASE_URL = "http://localhost:8086/api/missions";
-const ROBOT_API_URL = "http://localhost:8086/api/robots";
+const API_BASE_URL = `${API_URL}/missions`;
+const ROBOT_API_URL = `${API_URL}/robots`;
 
 export function MissionProvider({ children }) {
     const [missions, setMissions] = useState([]);

@@ -6,7 +6,7 @@ import Main from "./pages/Main";
 import Status from "./pages/Status";
 import Monitoring from "./pages/Monitoring";
 import Login from "./pages/Login";
-import Signup from "./pages/SignUp";
+import Signup from "./pages/Signup";
 import AuthSelect from "./pages/AuthSelect";
 import AdminList from "./pages/AdminList";
 import MissionAdd from "./pages/MissionAdd";
@@ -15,14 +15,14 @@ import MissionRobotSelect from "./pages/MissionRobotSelect";
 import { MissionProvider } from "./context/MissionContext";
 import AdminControl from "./pages/AdminControl";
 
+const VIDEO_URL =
+  import.meta.env.VITE_VIDEO_URL || "http://172.16.118.62:5000/video_feed";
 
 function App() {
   const [userRole, setUserRole] = useState(localStorage.getItem("userRole") || null);
   const [isLogin, setIsLogin] = useState(!!localStorage.getItem("token"));
   const [user, setUser] = useState(localStorage.getItem("username") || null);
   const [isLive, setIsLive] = useState(false);
-
-  const VIDEO_URL = "http://localhost:5000/video_feed";
 
   const startStream = useCallback(()=>{
     setIsLive(true);
@@ -54,42 +54,7 @@ function App() {
     setUserRole(role);
     setUser(username);
 
-    if (token) {
-      // 일반 운영자(OPERATOR)일 때만 기존 배정 현황을 DB에서 조회
-      if (role === "OPERATOR" && username) {
-        fetch(`http://localhost:8086/api/missions/active-zone/${encodeURIComponent(username)}`, {
-          method: "GET",
-          headers: {
-            "Content-Type": "application/json",
-            "Authorization": `Bearer ${token}` 
-          }
-        })
-        .then(res => {
-          if (res.status === 200) return res.json();
-          if (res.status === 204) return null; // 배정 정보 없음
-          throw new Error("서버 에러");
-        })
-        .then(data => {
-          if (data) {
-            setSelection(data);
-            sessionStorage.setItem("current_selection", JSON.stringify(data));
-          } else {
-            setSelection({ missionId: null, zoneId: null, robotId: null });
-          }
-        })
-        .catch(err => {
-          console.error("기존 배정 정보 확인 실패:", err);
-
-          setSelection({
-            missionId: null,
-            zoneId: null,
-            robotId: null
-          });
-
-          sessionStorage.removeItem("current_selection");
-        });
-      }
-    } else {
+    if (!token) {
       setSelection({ missionId: null, zoneId: null, robotId: null });
     }
   }, [isLogin]);
@@ -148,7 +113,13 @@ function App() {
                 <MissionAdd /> // 시스템 관리자는 미션 등록이 메인
               ) : (
                 selection.missionId && selection.zoneId && selection.robotId ? (
-                  <Main isLive={isLive} selection={selection} user={user} resetSelection={resetSelection} />
+                  <Main
+                    isLive={isLive}
+                    imageSrc={VIDEO_URL}
+                    selection={selection}
+                    user={user}
+                    resetSelection={resetSelection}
+                  />
                 ) : (
                   <Navigate to="/select" /> 
                 )

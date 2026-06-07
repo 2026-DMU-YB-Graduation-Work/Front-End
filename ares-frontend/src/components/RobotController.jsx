@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import axios from 'axios';
+import { API_URL } from '../config';
 
 const RobotController = ({ robotId }) => {
     const isProcessing = useRef(false);
@@ -12,7 +13,7 @@ const RobotController = ({ robotId }) => {
         try {
             isProcessing.current = true;
             await axios.post(
-                `http://localhost:8086/api/robots/${robotId}/command/move`, 
+                `${API_URL}/robots/${robotId}/command/move`,
                 { gait: gait },
                 {
                     // 2. 헤더에 JWT 토큰 실어주기

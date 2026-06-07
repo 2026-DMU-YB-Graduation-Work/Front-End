@@ -1,19 +1,27 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import './Monitoring.css';
 import SockJs from 'sockjs-client';
-import {Stomp} from '@stomp/stompjs';
+import { Client } from '@stomp/stompjs';
 import RobotController from '../components/RobotController';
 import { useNavigate } from 'react-router-dom';
 import { useMissions } from '../context/MissionContext';
+import { API_URL, BACKEND_URL } from '../config';
 
-function Monitoring({ isLive, startStream, stopStream, selection, resetSelection }) {
+function Monitoring({ isLive, startStream, stopStream, selection, resetSelection, imageSrc }) {
   const navigate = useNavigate();
   const [isImgError, setIsImgError] = useState(false);
-  const PI_IP = "172.16.101.161"; 
-  const streamUrl = `http://${PI_IP}:5000/video_feed`;
+  const [isStreamConnected, setIsStreamConnected] = useState(false);
+  const [retryId, setRetryId] = useState(0);
+  const streamUrl = `${imageSrc}${imageSrc.includes('?') ? '&' : '?'}retry=${retryId}`;
+  const cameraConnected = isLive && isStreamConnected;
 
   const [isFull, setIsFull] = useState(false);
   const [currentTime, setCurrentTime] = useState(new Date().toLocaleTimeString());
+  const [sensorConnected, setSensorConnected] = useState(false);
+  const [lastSensorAt, setLastSensorAt] = useState(null);
+  const [sensorConnectionError, setSensorConnectionError] = useState('');
+  const [lastSensorRobotId, setLastSensorRobotId] = useState('');
+  const lastMessageKeyRef = useRef('');
 
   const [sensorData, setSensorData] = useState({
     temperature: 0, 
@@ -22,14 +30,49 @@ function Monitoring({ isLive, startStream, stopStream, selection, resetSelection
     battery: 0
   });
 
-  const {missions, assignOperatorAndRobot} = useMissions();
+  const {missions} = useMissions();
+
+  const applySensorData = (data) => {
+    const receivedRobotId = String(data.robotId || '').trim();
+    setLastSensorAt(new Date());
+    setLastSensorRobotId(receivedRobotId);
+    setSensorData((prev)=>({
+      ...prev,
+      temperature: data.temperature ?? prev.temperature,
+      humidity: data.humidity ?? prev.humidity,
+      gasLevel: data.gas?.level ?? prev.gasLevel,
+      posX: data.position?.posX ?? prev.posX,
+      posY: data.position?.posY ?? prev.posY,
+      heading: data.position?.heading ?? prev.heading,
+      frontDistance: data.frontDistance ?? prev.frontDistance
+    }));
+  };
 
   const currentMission = missions.find(m => m.id === selection.missionId || m.id === Number(selection.missionId));
   const currentZone = currentMission?.zones?.find(z => z.id === selection.zoneId || z.zoneId === Number(selection.zoneId));
-  const [logs, setLogs] = useState(()=>{
+  const [, setLogs] = useState(()=>{
       const logSave = localStorage.getItem("ares_log");
       return logSave ? JSON.parse(logSave) : [];
     })
+
+  const startCamera = () => {
+    setIsImgError(false);
+    setIsStreamConnected(false);
+    setRetryId((current) => current + 1);
+    startStream();
+  };
+
+  const retryCamera = () => {
+    setIsImgError(false);
+    setIsStreamConnected(false);
+    setRetryId((current) => current + 1);
+  };
+
+  const stopCamera = () => {
+    setIsStreamConnected(false);
+    setIsImgError(false);
+    stopStream();
+  };
 
   // 시계 업데이트 및 ESC 키 감지
   useEffect(() => {
@@ -47,48 +90,96 @@ function Monitoring({ isLive, startStream, stopStream, selection, resetSelection
 
     window.addEventListener('keydown', handleEsc);
 
-    const socket = new SockJs('http://localhost:8086/ws');
-    const stompClient = Stomp.over(socket);
+    const robotId = String(selection?.robotId || 'robot-01').trim();
+    const normalizedRobotId = robotId.toLowerCase();
+    const topicPaths = [`/topic/sensors/${robotId}`, '/topic/sensors'];
 
-    stompClient.connect({}, (frame)=>{
-      const topicPath = `/topic/sensors/${selection?.robotId || 'robot-01'}`;
-      console.log('Connected: '+frame);
-      stompClient.subscribe(topicPath, (message)=>{
+    const handleSensorMessage = (message) => {
+      try {
         const data = JSON.parse(message.body);
-        console.log('수신된 실시간 데이터: ', data);
+        console.log('WebSocket 센서 원본 수신:', data);
 
-        setSensorData((prev)=>({
-          ...prev,
-          temperature: data.temperature ?? prev.temperature,
-//          sound: data.soundLevel ?? prev.sound, 
-          humidity: data.humidity ?? prev.humidity,
-          gasLevel: data.gas?.level ?? prev.gasLevel,
-//          battery:data.batteryLevel ?? prev.battery
-          posX: data.position?.posX ?? prev.posX,
-          posY: data.position?.posY ?? prev.posY,
-          heading: data.position?.heading ?? prev.heading
+        const receivedRobotId = String(data.robotId || '').trim();
+        if (receivedRobotId.toLowerCase() !== normalizedRobotId) {
+          console.warn(`센서 robotId 불일치로 무시됨: 수신=${data.robotId}, 선택=${robotId}`);
+          return;
+        }
 
-        }));
-      });
+        const messageKey = `${receivedRobotId}:${data.timestamp || message.body}`;
+        if (lastMessageKeyRef.current === messageKey) {
+          return;
+        }
+        lastMessageKeyRef.current = messageKey;
 
-      // stompClient.subscribe('/topic/robot/status/robot-01', (message)=>{
-      //   console.log("배터리 : ", JSON.parse(message.body));
-      //   const batteryData = JSON.parse(message.body);
-      //   setSensorData((prev)=>({
-      //     ...prev,
-      //     battery: batteryData.batteryLevel ?? prev.battery
-      //   }));
-      // });
+        applySensorData(data);
+      } catch (error) {
+        setSensorConnectionError('센서 JSON 처리 실패');
+        console.error('센서 WebSocket 메시지 처리 실패:', error, message.body);
+      }
+    };
 
-    }, (error=>{
-      console.error('STOMP error: '+error);
-    }));
+    const stompClient = new Client({
+      webSocketFactory: () => new SockJs(`${BACKEND_URL}/ws`),
+      reconnectDelay: 5000,
+      heartbeatIncoming: 10000,
+      heartbeatOutgoing: 10000,
+      debug: (message) => console.debug(`[STOMP] ${message}`),
+      onConnect: (frame) => {
+        setSensorConnected(true);
+        setSensorConnectionError('');
+        console.log(`STOMP 연결 성공: ${frame.command}, 선택 로봇: ${robotId}`);
+        topicPaths.forEach((topicPath) => {
+          stompClient.subscribe(topicPath, handleSensorMessage);
+          console.log(`STOMP 센서 구독 완료: ${topicPath}`);
+        });
+      },
+      onStompError: (frame) => {
+        setSensorConnected(false);
+        setSensorConnectionError(frame.headers.message || 'STOMP 오류');
+        console.error('STOMP 서버 오류:', frame.headers, frame.body);
+      },
+      onWebSocketError: (error) => {
+        setSensorConnected(false);
+        setSensorConnectionError(`WebSocket 연결 실패: ${BACKEND_URL}/ws`);
+        console.error(`WebSocket 연결 실패 (${BACKEND_URL}/ws):`, error);
+      },
+      onWebSocketClose: () => {
+        setSensorConnected(false);
+      },
+    });
+
+    stompClient.activate();
 
     return () => {
       clearInterval(timer);
       window.removeEventListener('keydown', handleEsc);
+      void stompClient.deactivate();
     };
-  }, [selection]);
+  }, [selection?.robotId]);
+
+  useEffect(() => {
+    const robotId = String(selection?.robotId || 'robot-01').trim();
+    const token = localStorage.getItem('token');
+
+    const fetchLatestSensor = async () => {
+      try {
+        const response = await fetch(`${API_URL}/sensors/latest/${encodeURIComponent(robotId)}`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {}
+        });
+        if (response.status === 204) return;
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+
+        const data = await response.json();
+        applySensorData(data);
+      } catch (error) {
+        console.error('최신 센서값 조회 실패:', error);
+      }
+    };
+
+    void fetchLatestSensor();
+    const interval = setInterval(fetchLatestSensor, 1000);
+    return () => clearInterval(interval);
+  }, [selection?.robotId]);
 
   
 
@@ -97,23 +188,6 @@ function Monitoring({ isLive, startStream, stopStream, selection, resetSelection
   };
 
   
-
-  //로봇 연결종료
-  const stopStreamHandler = () => {
-    if (window.confirm("로봇과의 연결을 종료하고 미션을 마칩니다. 계속하시겠습니까?")) {
-      
-       //미션 상태 완료로 업데이트
-      if(selection?.missionId && selection?.zoneId){
-        assignOperatorAndRobot(selection.missionId, selection.zoneId, null);
-      }
-      sessionStorage.removeItem('current_selection');
-      sessionStorage.removeItem('temp_select_step');
-      
-      stopStream(); 
-      resetSelection(); 
-      navigate('/select'); 
-    }
-  };
 
     const handleAbortZone = async () => {
     if (!selection?.zoneId) {
@@ -127,7 +201,7 @@ function Monitoring({ isLive, startStream, stopStream, selection, resetSelection
 
     try {
       const token = localStorage.getItem("token");
-      const response = await fetch(`http://localhost:8086/api/missions/zones/${selection.zoneId}/abort`, {
+      const response = await fetch(`${API_URL}/missions/zones/${selection.zoneId}/abort`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json',
           'Authorization': `Bearer ${token}`
@@ -166,7 +240,7 @@ function Monitoring({ isLive, startStream, stopStream, selection, resetSelection
 
     try {
       const token = localStorage.getItem("token");
-      const response = await fetch(`http://localhost:8086/api/missions/zones/${selection.zoneId}/complete`, {
+      const response = await fetch(`${API_URL}/missions/zones/${selection.zoneId}/complete`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json',
           'Authorization': `Bearer ${token}`
@@ -196,7 +270,7 @@ function Monitoring({ isLive, startStream, stopStream, selection, resetSelection
 
   return (
     <div className="monitoring_container">
-      <RobotController robotId="ARES-TEST" />
+      <RobotController robotId={selection?.robotId || 'robot-01'} />
       <div className="monitoring_wrapper">
 
         <div className="monitoring_status_header">
@@ -238,9 +312,9 @@ function Monitoring({ isLive, startStream, stopStream, selection, resetSelection
         <div className="top_row">
           <div className={`video_main ${isFull ? 'fullscreen' : ''}`}>
             <div className="video_info_layer">
-              <span className="rec_dot">{isLive ? "REC ●" : "STANDBY ○"}</span>
-              <span className="connection_status" style={{ color: isLive ? '#48bb78' : '#ed8936' }}>
-                ● {isLive ? "연결됨 (HD)" : "연결 끊김"}
+              <span className="rec_dot">{cameraConnected ? "REC ●" : "STANDBY ○"}</span>
+              <span className="connection_status" style={{ color: cameraConnected ? '#48bb78' : '#ed8936' }}>
+                ● {cameraConnected ? "연결됨 (HD)" : isLive ? "연결 중..." : "연결 끊김"}
               </span>
             </div>
 
@@ -251,20 +325,24 @@ function Monitoring({ isLive, startStream, stopStream, selection, resetSelection
                       src={streamUrl} 
                       alt="Stream" 
                       style={{ width: '100%', height: '100%', objectFit: 'contain' }} 
-                      onError={() => setIsImgError(true)} 
+                      onLoad={() => setIsStreamConnected(true)}
+                      onError={() => {
+                        setIsStreamConnected(false);
+                        setIsImgError(true);
+                      }}
                     />
                   ) : (
                     <div style={{ textAlign: 'center', color: '#a0aec0' }}>
                       <p style={{ color: '#fc8181', fontWeight: 'bold', marginBottom: '10px' }}>⚠️ 카메라 연결을 확인하세요</p>
-                      <span style={{ fontSize: '12px' }}>(IP: {PI_IP} / CORS 설정 확인)</span>
+                      <span style={{ fontSize: '12px' }}>{imageSrc}</span>
                       <br/>
-                      <button onClick={() => setIsImgError(false)} style={{ marginTop: '15px', padding: '5px 12px', cursor: 'pointer' }}>다시 시도</button>
+                      <button onClick={retryCamera} style={{ marginTop: '15px', padding: '5px 12px', cursor: 'pointer' }}>다시 시도</button>
                     </div>
                   )
                 ) : (
                   <div style={{ textAlign: 'center' }}>
                     <p style={{ color: '#718096', marginBottom: '15px' }}>현장 카메라가 비활성화 상태입니다.</p>
-                    <button onClick={() => { setIsImgError(false); startStream(); }} style={{ padding: '10px 25px', backgroundColor: '#3182ce', color: '#fff', border: 'none', borderRadius: '5px', cursor: 'pointer', fontWeight: 'bold' }}>
+                    <button onClick={startCamera} style={{ padding: '10px 25px', backgroundColor: '#3182ce', color: '#fff', border: 'none', borderRadius: '5px', cursor: 'pointer', fontWeight: 'bold' }}>
                       모니터링 시작
                     </button>
                   </div>
@@ -276,7 +354,7 @@ function Monitoring({ isLive, startStream, stopStream, selection, resetSelection
               
               <div style={{ display: 'flex', gap: '15px', alignItems: 'center' }}>
                 {isLive && (
-                   <button onClick={stopStream} style={{ background: '#fc8181', border: '1px solid #fc8181', color: '#ffffff', padding: '5px 8px', borderRadius: '4px', cursor: 'pointer', fontSize: '12px' }}>
+                   <button onClick={stopCamera} style={{ background: '#fc8181', border: '1px solid #fc8181', color: '#ffffff', padding: '5px 8px', borderRadius: '4px', cursor: 'pointer', fontSize: '12px' }}>
                      카메라 연결종료
                    </button>
                 )}
@@ -308,7 +386,11 @@ function Monitoring({ isLive, startStream, stopStream, selection, resetSelection
                 <span className={(sensorData.gasLevel || 0) > 50 ? "text_red" : ""}>
                     {sensorData.gasLevel > 50 ? "위험" : "정상"} ({sensorData.gasLevel.toFixed(1)})
                 </span>
-              </div>  
+              </div>
+              <div className="sensor_item">
+                <span>전방 거리</span>
+                <strong>{sensorData.frontDistance ?? '-'} cm</strong>
+              </div>
               <div className="battery_section">
                 <div className="flex_between"><span>배터리</span><span>{sensorData.battery}%</span></div>
                 <div className="progress_bar">
@@ -325,9 +407,24 @@ function Monitoring({ isLive, startStream, stopStream, selection, resetSelection
               <div className="status_grid">
                 <div className="status_tag"><span>모터</span><strong>정상</strong></div>
                 <div className="status_tag"><span>센서</span><strong>정상</strong></div>
-                <div className="status_tag"><span>통신</span><strong className={isLive ? "text_green" : "text_red"}>{isLive ? "양호" : "오프라인"}</strong></div>
+                <div className="status_tag">
+                  <span>센서 통신</span>
+                  <strong className={sensorConnected && lastSensorAt ? "text_green" : "text_red"}>
+                    {sensorConnected && lastSensorAt ? "수신 중" : sensorConnected ? "연결됨" : "오프라인"}
+                  </strong>
+                </div>
                 <div className="status_tag"><span>모터</span><strong>정상</strong></div>
               </div>
+              {sensorConnectionError && (
+                <p style={{ color: '#fc8181', fontSize: '11px', marginTop: '8px' }}>
+                  {sensorConnectionError}
+                </p>
+              )}
+              {lastSensorAt && (
+                <p style={{ color: '#a0aec0', fontSize: '11px', marginTop: '8px' }}>
+                  마지막 수신: {lastSensorRobotId} / {lastSensorAt.toLocaleTimeString()}
+                </p>
+              )}
             </div>
           </div>
         </div>
