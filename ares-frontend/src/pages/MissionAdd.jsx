@@ -12,6 +12,7 @@ function MissionAdd() {
     const [selectedMissionId, setSelectedMissionId] = useState(null);
     const [selectedCompletedMission, setSelectedCompletedMission] = useState(null);
     const [activeTab, setActiveTab] = useState("ACTIVE");
+    const [busy, setBusy] = useState(false);
 
     const { missions, addMission, deleteMission, addZoneToMission, deleteZoneFromMission, completeMission } = useMissions();
 
@@ -37,20 +38,14 @@ function MissionAdd() {
         }
         if (!missionText.trim()) return alert("사고 종류 및 상세 내용을 입력해주세요.");
         
-        const savedUserId = localStorage.getItem("userId");
-        if (!savedUserId) {
-            return alert("로그인 정보가 없습니다. 다시 로그인 해주세요.");
-        }
-
         const missionData = {
-            robotId: "", 
-            userId: Number(savedUserId),
             sido: selectSido,
             sigungu: selectGunGu,
             dong: selectDong,
             description: missionText
         };
 
+        setBusy(true);
         try {
             await addMission(missionData);
             setMissionText("");
@@ -59,36 +54,60 @@ function MissionAdd() {
             setSelectDong("");
         } catch {
             // 입력값은 유지해 재로그인 후 다시 등록할 수 있게 합니다.
+        } finally {
+            setBusy(false);
         }
     };
 
-    const deleteMissionHandler = (id, e) => {
+    const deleteMissionHandler = async (id, e) => {
         e.stopPropagation();
-        if (window.confirm("이 미션을 삭제하시겠습니까?")) {
-            deleteMission(id);
-            if (selectedMissionId === id) setSelectedMissionId(null);
+        if (!busy && window.confirm("이 미션을 삭제하시겠습니까?")) {
+            setBusy(true);
+            try {
+                await deleteMission(id);
+                if (selectedMissionId === id) setSelectedMissionId(null);
+                if (selectedCompletedMission?.id === id) setSelectedCompletedMission(null);
+            } catch {
+                // 오류 메시지는 context에서 표시합니다.
+            } finally {
+                setBusy(false);
+            }
         }
     };
 
-    const completeMissionHandler = (id, e) => {
+    const completeMissionHandler = async (id, e) => {
         e.stopPropagation();
-        if (window.confirm("미션을 끝내시겠습니까?")) {
-            completeMission(id);
+        if (!busy && window.confirm("미션을 끝내시겠습니까?")) {
+            setBusy(true);
+            try {
+                await completeMission(id);
+            } catch {
+                // 오류 메시지는 context에서 표시합니다.
+            } finally {
+                setBusy(false);
+            }
         }
     };
 
-    const addZoneHandler = (missionId, zoneName) => {
+    const addZoneHandler = async (missionId, zoneName) => {
         if (!zoneName.trim()) return alert("구역 이름을 입력해주세요.");
-        addZoneToMission(Number(missionId), zoneName);
+        await addZoneToMission(Number(missionId), zoneName);
     };
 
     const cardSelectHandler = (id) => {
         setSelectedMissionId(selectedMissionId === id ? null : id);
     };
 
-    const deleteZoneHandler = (missionId, zoneId) => {
-        if (window.confirm("이 구역을 삭제하시겠습니까?")) {
-            deleteZoneFromMission(missionId, zoneId);
+    const deleteZoneHandler = async (missionId, zoneId) => {
+        if (!busy && window.confirm("이 구역을 삭제하시겠습니까?")) {
+            setBusy(true);
+            try {
+                await deleteZoneFromMission(missionId, zoneId);
+            } catch {
+                // 오류 메시지는 context에서 표시합니다.
+            } finally {
+                setBusy(false);
+            }
         }
     };
 
@@ -144,7 +163,7 @@ function MissionAdd() {
                         placeholder="미션 내용을 입력하세요."
                         className="mission_input"
                     />
-                    <button type="submit" className="mission_add_btn">등록</button>
+                    <button type="submit" className="mission_add_btn" disabled={busy}>{busy ? "처리 중..." : "등록"}</button>
                 </form>
             </div>
 
@@ -184,8 +203,8 @@ function MissionAdd() {
                                     <div className="card_header">
                                         <span className="mission_date">{formatDate(mission.startedAt)}</span>
                                         <div className="action_btns">
-                                            <button onClick={(e) => completeMissionHandler(mission.id, e)} className="complete_mini_btn">완료</button>
-                                            <button onClick={(e) => deleteMissionHandler(mission.id, e)} className="delete_btn">삭제</button>
+                                            <button disabled={busy} onClick={(e) => completeMissionHandler(mission.id, e)} className="complete_mini_btn">완료</button>
+                                            <button disabled={busy} onClick={(e) => deleteMissionHandler(mission.id, e)} className="delete_btn">삭제</button>
                                         </div>
                                     </div>
                                     <p className="card_text"><strong>[{mission.sido} {mission.sigungu} {mission.dong}]</strong><br/>{mission.description}</p>
@@ -200,6 +219,7 @@ function MissionAdd() {
                                                             {zone.zoneName} {zone.operator ? `(${zone.operator})` : '(대기)'}
                                                             <button 
                                                                 type="button" 
+                                                                disabled={busy}
                                                                 onClick={() => deleteZoneHandler(mission.id, zone.id)}
                                                                 className="zone_delete_mini_btn"
                                                             >
@@ -212,10 +232,20 @@ function MissionAdd() {
                                                 )}
                                             </div>
 
-                                            <form onSubmit={(e) => {
+                                            <form onSubmit={async (e) => {
                                                 e.preventDefault();
-                                                addZoneHandler(mission.id, e.target.zoneInput.value);
-                                                e.target.zoneInput.value = "";
+                                                if (busy) return;
+                                                const form = e.currentTarget;
+                                                const value = form.zoneInput.value;
+                                                setBusy(true);
+                                                try {
+                                                    await addZoneHandler(mission.id, value);
+                                                    form.zoneInput.value = "";
+                                                } catch {
+                                                    // 실패한 입력값은 그대로 유지합니다.
+                                                } finally {
+                                                    setBusy(false);
+                                                }
                                             }} className='zone_add_form'>
                                                 <input
                                                     type='text'
@@ -223,7 +253,7 @@ function MissionAdd() {
                                                     placeholder='예 : A구역 지하 1층 외곽 로비'
                                                     className='zone_input'
                                                 />
-                                                <button type='submit' className='zone_add_btn'>설정</button>
+                                                <button type='submit' disabled={busy} className='zone_add_btn'>설정</button>
                                             </form>
                                         </div>
                                     )}
@@ -269,7 +299,7 @@ function MissionAdd() {
                                 >
                                     <div className="card_header">
                                         <span className="mission_date">{formatDate(mission.startedAt)}</span>
-                                        <button onClick={(e) => deleteMissionHandler(mission.id, e)} className="delete_btn">삭제</button>
+                                        <button disabled={busy} onClick={(e) => deleteMissionHandler(mission.id, e)} className="delete_btn">삭제</button>
                                     </div>
                                     <p className="card_text"><strong>[{mission.sido} {mission.sigungu} {mission.dong}]</strong><br/>{mission.description}</p>
                                     <div className="card_footer">
@@ -315,8 +345,8 @@ function MissionAdd() {
                                                 {selectedCompletedMission.zones.map(zone => (
                                                     <div key={zone.id} className="modal_zone_item">
                                                         <span className="modal_zone_name">{zone.zoneName}</span>
-                                                        <span className="modal_zone_operator">👤 {zone.operator || '미배정'}</span>
-                                                        <span className="modal_zone_robot">🤖 {zone.robotId || '미배정'}</span>
+                                                        <span className="modal_zone_operator">👤 {zone.operator || zone.lastOperator || '미배정'}</span>
+                                                        <span className="modal_zone_robot">🤖 {zone.robotId || zone.lastRobotId || '미배정'}</span>
                                                         <span className="modal_zone_status">
                                                             {zone.status === 'COMPLETED' ? '완료' :
                                                             zone.status === 'RUNNING' ? '진행중' :

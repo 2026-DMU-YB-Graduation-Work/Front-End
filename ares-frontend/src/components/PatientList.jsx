@@ -1,39 +1,53 @@
 import React,{ useState } from "react";
 import './PatientList.css';
+import { parseDetectionConfidence } from '../utils/survivors';
 
+const FILTERS = [
+    { label: '전체', value: '전체' },
+    { label: '탐지', value: '사람 탐지' },
+];
 
 function PatientList({patient}){
     const [filter, setFilter] = useState('전체');
 
     const filterData = patient.filter(p=>
-        filter == '전체' ? true : p.status === filter
+        filter === '전체' ? true : p.status === filter
     );
 
     return(
         <div className="patientList_container">
             <div className="filter_group">
-                {['전체','위급','주의','양호'].map(category => (
+                {FILTERS.map(({ label, value }) => (
                     <button
-                    key={category}
-                    className={filter === category ? "btn_active" : ""}
-                    onClick={()=> setFilter(category)}
+                    type="button"
+                    key={value}
+                    className={filter === value ? "btn_active" : ""}
+                    aria-pressed={filter === value}
+                    onClick={()=> setFilter(value)}
                     >
-                        {category}
+                        {label}
                     </button>
                 ))}
             </div>
 
             <div className="cards_wrapper">
-                {filterData.map((item, index )=>(
-                    <div key={item.id} className="patient_card">
+                {filterData.map((item, index )=> {
+                    const confidence = parseDetectionConfidence(item.detectionConfidence);
+                    return <div key={item.id ?? `detection-${index}`} className="patient_card">
                         <div className="info">
-                            <h3>부상자 {filterData.length - index}</h3>
-                            <p>위도 : {item.lat}, 경도 : {item.lng}</p>
+                            <h3>{item.name || `탐지 인원 ${index + 1}`}</h3>
+                            <p>X : {item.lat}, Y : {item.lng}</p>
+                            {confidence !== null && (
+                                <p>탐지 신뢰도 : {(confidence * 100).toFixed(1)}%</p>
+                            )}
                             
                         </div>
-                        <span className={`badge ${item.status}`}>{item.status}</span>
-                    </div>
-                ))}
+                        <span className="badge detection">{item.status}</span>
+                    </div>;
+                })}
+                {filterData.length === 0 && (
+                    <p className="patient_empty" role="status">해당 조건의 탐지 기록이 없습니다.</p>
+                )}
             </div>
         </div>
     )

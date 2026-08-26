@@ -44,6 +44,9 @@
   display: flex;
   flex-direction: column;
   align-items: center;
+  width: 100%;
+  font: inherit;
+  text-align: center;
 }
 
 .item_card:hover {
@@ -51,6 +54,9 @@
   border-color: #007bff;
   box-shadow: 0 10px 20px rgba(0,0,0,0.05);
 }
+
+.item_card:disabled { cursor: not-allowed; }
+.item_card:focus-visible { outline: 3px solid #60a5fa; outline-offset: 2px; }
 
 .location_tag {
   font-size: 12px;

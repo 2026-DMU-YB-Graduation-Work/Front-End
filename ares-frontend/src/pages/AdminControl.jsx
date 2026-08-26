@@ -1,6 +1,9 @@
 import React, { useEffect, useState, useRef } from 'react';
 import './AdminControl.css';
 import { useMissions } from '../context/MissionContext';
+import { API_URL } from '../config';
+import AuthenticatedMjpeg from '../components/AuthenticatedMjpeg';
+import { formatSensorNumber, parseSensorTimestamp } from '../utils/sensors';
 
 function AdminControl() {
   const { missions } = useMissions();
@@ -10,6 +13,9 @@ function AdminControl() {
   const [selectedMissionId, setSelectedMissionId] = useState('');
   const [selectedZoneId, setSelectedZoneId] = useState('');
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [sensorData, setSensorData] = useState(null);
+  const [lastSensorAt, setLastSensorAt] = useState(null);
+  const [videoError, setVideoError] = useState(false);
   
   const videoWrapperRef = useRef(null);
 
@@ -37,10 +43,58 @@ function AdminControl() {
   const currentMission = activeMissions.find(m => m.id === Number(selectedMissionId) || m.id === selectedMissionId);
 
   // 3. 선택된 미션 내에서 '관리자가 진입해 있는 활성 구역'만 필터링
-  const activeZones = currentMission ? currentMission.zones.filter(z => z.operator !== null) : [];
+  const activeZones = currentMission
+    ? (currentMission.zones || []).filter(z => Boolean(z.operator))
+    : [];
 
   // 4. 선택된 구역 객체 찾기
-const currentZone = activeZones.find(z => z.id === Number(selectedZoneId) || z.id === selectedZoneId);
+  const currentZone = activeZones.find(z => Number(z.id) === Number(selectedZoneId));
+  const sensorFresh = Boolean(lastSensorAt && Date.now() - lastSensorAt.getTime() < 5000);
+
+  useEffect(() => {
+    setSensorData(null);
+    setLastSensorAt(null);
+    if (!currentZone?.robotId) return undefined;
+    let cancelled = false;
+    let requestInFlight = false;
+    const controller = new AbortController();
+    const token = localStorage.getItem('token');
+    const loadSensor = async () => {
+      if (requestInFlight) return;
+      requestInFlight = true;
+      try {
+        const response = await fetch(
+          `${API_URL}/sensors/latest/${encodeURIComponent(currentZone.robotId)}`,
+          {
+            headers: token ? { Authorization: `Bearer ${token}` } : {},
+            signal: controller.signal,
+          }
+        );
+        if (response.status === 204) {
+          if (!cancelled) setLastSensorAt(null);
+          return;
+        }
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const data = await response.json();
+        if (!cancelled) {
+          setSensorData(data);
+          setLastSensorAt(parseSensorTimestamp(data.measuredAt ?? data.timestamp));
+        }
+      } catch (error) {
+        if (!cancelled) setLastSensorAt(null);
+        if (error.name !== 'AbortError') console.error('관리자 센서 조회 실패:', error);
+      } finally {
+        requestInFlight = false;
+      }
+    };
+    void loadSensor();
+    const interval = setInterval(loadSensor, 1000);
+    return () => {
+      cancelled = true;
+      controller.abort();
+      clearInterval(interval);
+    };
+  }, [currentZone?.robotId]);
 
   // 미션이 변경되면 선택되어 있던 구역 초기화
   const handleMissionChange = (e) => {
@@ -95,7 +149,10 @@ const currentZone = activeZones.find(z => z.id === Number(selectedZoneId) || z.i
               <label>관리자 진입 구역 선택 ({activeZones.length}개 활성)</label>
               <select 
                 value={selectedZoneId} 
-                onChange={(e) => setSelectedZoneId(e.target.value)}
+                onChange={(e) => {
+                  setSelectedZoneId(e.target.value);
+                  setVideoError(false);
+                }}
                 disabled={!selectedMissionId}
               >
                 <option value=""> 관제 구역을 선택하세요 </option>
@@ -115,15 +172,15 @@ const currentZone = activeZones.find(z => z.id === Number(selectedZoneId) || z.i
               </div>
               <div className="meta_info_row">
                 <span>현재 온도</span>
-                <strong>24.5°C</strong>
+                <strong>{formatSensorNumber(sensorData?.temperature)}°C</strong>
               </div>
               <div className="meta_info_row">
-                <span>가스 환경</span>
-                <strong className="status_safe">정상</strong>
+                <span>가스 센서</span>
+                <strong>{formatSensorNumber(sensorData?.gas?.level)} {sensorData?.gas?.unit || 'raw'}</strong>
               </div>
               <div className="meta_info_row">
                 <span>통신 상태</span>
-                <strong className="status_safe">ONLINE</strong>
+                <strong className={sensorFresh ? "status_safe" : ""}>{sensorFresh ? '수신 중' : '미수신'}</strong>
               </div>
             </div>
           ) : (
@@ -145,8 +202,21 @@ const currentZone = activeZones.find(z => z.id === Number(selectedZoneId) || z.i
               </div>
               
               <div className="mock_video_frame display_large">
-                <div className="sonar_wave"></div>
-                <h3 className="mock_feed_text">실시간 원격 관제 비디오 스트리밍 가동중</h3>              
+                {!videoError ? (
+                  <AuthenticatedMjpeg
+                    key={currentZone.robotId}
+                    robotId={currentZone.robotId}
+                    alt={`${currentZone.robotId} 실시간 영상`}
+                    onConnected={() => setVideoError(false)}
+                    onError={(error) => {
+                      console.error('관리자 영상 스트림 연결 실패:', error);
+                      setVideoError(true);
+                    }}
+                    style={{ width: '100%', height: '100%', objectFit: 'contain' }}
+                  />
+                ) : (
+                  <h3 className="mock_feed_text">카메라 스트림에 연결할 수 없습니다.</h3>
+                )}
               </div>
 
               <div className="video_control_bar">

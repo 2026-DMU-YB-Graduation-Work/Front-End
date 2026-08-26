@@ -63,6 +63,10 @@
     color: white;
 }
 
-.badge.위급 { background-color: #ef4444; }
-.badge.주의 { background-color: #f59e0b; }
-.badge.양호 { background-color: #10b981; }
+.badge.detection { background-color: #2563eb; }
+
+.patient_empty {
+    padding: 28px 16px;
+    color: #64748b;
+    text-align: center;
+}

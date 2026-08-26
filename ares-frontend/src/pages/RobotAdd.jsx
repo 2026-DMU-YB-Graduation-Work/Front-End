@@ -1,80 +1,102 @@
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import './RobotAdd.css'; 
+import { API_URL } from '../config';
+
+const API_BASE_URL = `${API_URL}/robots`;
 
 function RobotAdd() {
     const [robotKey, setRobotKey] = useState("");
+    const [videoUrl, setVideoUrl] = useState("");
     const [robots, setRobots] = useState([]); 
-    
-    const API_BASE_URL = "http://localhost:8086/api/robots"; 
+    const [errorMessage, setErrorMessage] = useState("");
+    const [busy, setBusy] = useState(false);
 
-    useEffect(() => {
-        fetchRobots();
-    }, []);
-
-    const getAuthHeader = () => {
+    const getAuthHeader = useCallback(() => {
         const token = localStorage.getItem("token");
         return token ? { "Authorization": `Bearer ${token}` } : {};
-    };
+    }, []);
 
-    const fetchRobots = () => {
-        fetch(API_BASE_URL, {
+    const fetchRobots = useCallback(async () => {
+      try {
+        const res = await fetch(API_BASE_URL, {
             method: "GET",
             headers: {
                 ...getAuthHeader()
             }
-        })
-        .then(res => {
-            if (!res.ok) throw new Error(`HTTP 에러! 상태코드: ${res.status}`);
-            return res.json();
-        })
-        .then(data => setRobots(data))
-        .catch(err => console.error("로봇 목록 로드 실패:", err));
-    };
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        setRobots(await res.json());
+        setErrorMessage("");
+      } catch (error) {
+        console.error("로봇 목록 로드 실패:", error);
+        setErrorMessage("로봇 목록을 불러오지 못했습니다. 서버 연결을 확인해주세요.");
+      }
+    }, [getAuthHeader]);
+
+    useEffect(() => {
+        fetchRobots();
+        const interval = window.setInterval(fetchRobots, 5000);
+        return () => window.clearInterval(interval);
+    }, [fetchRobots]);
 
     // 로봇 등록 
-    const addRobotHandler = (e) => {
+    const addRobotHandler = async (e) => {
         e.preventDefault();
-        if (!robotKey.trim()) return alert("로봇 고유 Key를 입력해주세요.");
-        
-        fetch(API_BASE_URL, {
+        if (busy) return;
+        if (!robotKey.trim() || !videoUrl.trim()) return alert("로봇 Key와 영상 URL을 입력해주세요.");
+        setBusy(true);
+        setErrorMessage("");
+        try {
+          const res = await fetch(API_BASE_URL, {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
                 ...getAuthHeader()
             },
-            body: JSON.stringify({ robotKey: robotKey }) 
-        })
-        .then(async res => {
-            if (res.ok) {
+            body: JSON.stringify({ robotKey, videoUrl })
+          });
+          if (res.ok) {
                 const newRobot = await res.json();
-                setRobots([newRobot, ...robots]); // 새 로봇 추가
+                setRobots(prev => [newRobot, ...prev]); // 새 로봇 추가
                 setRobotKey(""); 
-            } else {
+                setVideoUrl("");
+          } else {
                 const errorMsg = await res.text();
-                alert(errorMsg || "등록 실패");
-            }
-        })
-        .catch(err => console.error("로봇 등록 에러:", err));
+                setErrorMessage(errorMsg || "로봇 등록에 실패했습니다.");
+          }
+        } catch (error) {
+          console.error("로봇 등록 에러:", error);
+          setErrorMessage("서버 연결 문제로 로봇을 등록하지 못했습니다.");
+        } finally {
+          setBusy(false);
+        }
     };
 
     // 로봇 삭제
-    const deleteRobot = (id) => {
-        if (window.confirm("이 로봇을 목록에서 제거하시겠습니까?")) {
-            fetch(`${API_BASE_URL}/${id}`, {
+    const deleteRobot = async (id) => {
+        if (!busy && window.confirm("이 로봇을 목록에서 제거하시겠습니까?")) {
+          setBusy(true);
+          setErrorMessage("");
+          try {
+            const res = await fetch(`${API_BASE_URL}/${id}`, {
                 method: 'DELETE',
                 headers: {
                     ...getAuthHeader() 
                 }
-            })
-            .then(res => {
-                if (res.ok) {
-                    setRobots(robots.filter(robot => robot.id !== id));
+            });
+            if (res.ok) {
+                    setRobots(prev => prev.filter(robot => robot.id !== id));
                     alert("로봇이 성공적으로 제거되었습니다.");
-                } else {
-                    alert("삭제에 실패했습니다.");
-                }
-            })
-            .catch(err => console.error("로봇 삭제 에러:", err));
+            } else {
+              const message = await res.text();
+              setErrorMessage(message || "로봇 삭제에 실패했습니다.");
+            }
+          } catch (error) {
+            console.error("로봇 삭제 에러:", error);
+            setErrorMessage("서버 연결 문제로 로봇을 삭제하지 못했습니다.");
+          } finally {
+            setBusy(false);
+          }
         }
     };
 
@@ -96,9 +118,18 @@ function RobotAdd() {
                         placeholder="예: ARES-001"
                         className="robot_input"
                     />
+                    <label className="robot_label">라즈베리파이 영상 주소</label>
+                    <input
+                        type="url"
+                        value={videoUrl}
+                        onChange={(e) => setVideoUrl(e.target.value)}
+                        placeholder="예: http://192.168.0.21:5000/video_feed"
+                        className="robot_input"
+                    />
                     
-                    <button type="submit" className="robot_add_btn">로봇 등록</button>
+                    <button type="submit" className="robot_add_btn" disabled={busy}>{busy ? "처리 중..." : "로봇 등록"}</button>
                 </form>
+                {errorMessage && <p className="form_error" role="alert">{errorMessage}</p>}
             </div>
 
             <div className="robot_list_section">
@@ -121,6 +152,7 @@ function RobotAdd() {
                                     
                                     <button 
                                         className="remove_btn" 
+                                        disabled={busy}
                                         onClick={() => deleteRobot(robot.id)}
                                     >
                                         삭제

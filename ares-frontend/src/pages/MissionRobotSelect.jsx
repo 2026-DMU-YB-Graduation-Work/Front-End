@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useEffect, useRef, useState } from 'react';
+import { useNavigate } from '../router-hooks';
 import './MissionRobotSelect.css';
 import { useMissions } from '../context/MissionContext';
 
@@ -20,38 +20,32 @@ function MissionRobotSelect({ setSelection }) {
     if (!val || val === "undefined") return null;
     try {
       return JSON.parse(val);
-    } catch (e) {
+    } catch {
       return null;
     }
   };
 
-  const [step, setStep] = useState(1);
+  const getSelectionStep = (selection) => {
+    if (selection?.missionId && selection?.zoneId && !selection?.robotId) return 3;
+    if (selection?.missionId && !selection?.zoneId) return 2;
+    return 1;
+  };
   
   const [localSelection, setLocalSelection] = useState(() => {
     const saved = getSessionValue('temp_select_step');
     return saved ? saved : { missionId: null, zoneId: null, robotId: null };
   });
+  const [step, setStep] = useState(() => getSelectionStep(localSelection));
+  const [isAssigning, setIsAssigning] = useState(false);
+  const assigningRef = useRef(false);
 
   useEffect(() => {
     fetchMissions();
     fetchAvailableRobots();
+  }, [fetchAvailableRobots, fetchMissions]);
 
-    const interval = setInterval(() => {
-      fetchMissions();
-      fetchAvailableRobots();
-    }, 5000); 
-
-    return () => clearInterval(interval); 
-  }, []);
-
-  // 💡 step 이동 및 스토리지 저장 로직 통합 정돈
   useEffect(() => {
     sessionStorage.setItem('temp_select_step', JSON.stringify(localSelection));
-    if (localSelection.missionId && localSelection.zoneId && !localSelection.robotId) {
-      setStep(3);
-    } else if (localSelection.missionId && !localSelection.zoneId) {
-      setStep(2);
-    }
   }, [localSelection]);
 
   const selectedMission = missions.find(m => {
@@ -59,14 +53,15 @@ function MissionRobotSelect({ setSelection }) {
   });
 
   const selectHandler = async (key, value) => {
+    if (assigningRef.current) return;
     const currentSaved = getSessionValue('temp_select_step') || localSelection;
     const updated = { ...currentSaved, [key]: value };
     
-    setLocalSelection(updated);
-
     if (key === 'missionId') {
+      setLocalSelection(updated);
       setStep(2);
     } else if (key === 'zoneId') {
+      setLocalSelection(updated);
       setStep(3);
     } else {
       // 💡 3단계: 로봇 선택 완료 시점
@@ -76,45 +71,33 @@ function MissionRobotSelect({ setSelection }) {
         return;
       }
 
-      // Context 및 전역 상태 저장
-      if (setSelection) setSelection(updated);
-      sessionStorage.setItem("current_selection", JSON.stringify(updated));
-
       // 백엔드 API 통신
       if (assignOperatorAndRobot) {
+        assigningRef.current = true;
+        setIsAssigning(true);
+        sessionStorage.setItem('assignment_pending', 'true');
         try {
           await assignOperatorAndRobot(updated.zoneId, currentOperator, value);        
           await Promise.all([fetchMissions(), fetchAvailableRobots()]);
         } catch (error) {
+          sessionStorage.removeItem('assignment_pending');
           console.error("배정 API 호출 실패:", error);
           alert("서버 통신 중 오류가 발생했습니다.");
           return;
+        } finally {
+          assigningRef.current = false;
+          setIsAssigning(false);
         }
       }
 
+      // 서버 배정 성공 후에만 전역 선택 상태를 확정한다.
+      setLocalSelection(updated);
+      if (setSelection) setSelection(updated);
+      sessionStorage.setItem("current_selection", JSON.stringify(updated));
       sessionStorage.removeItem('temp_select_step');
+      sessionStorage.removeItem('assignment_pending');
       alert("미션, 구역 및 투입 로봇 배정이 완료되었습니다!");
       navigate('/');
-    }
-  };
-
-  const releaseSelectionHandler = async () => {
-    if (window.confirm("현재 배정된 관제를 종료하고 미션을 해제하시겠습니까?")) {
-      if (assignOperatorAndRobot && localSelection.zoneId) {
-        try {
-          await assignOperatorAndRobot(localSelection.zoneId, null, null);
-          await Promise.all([fetchMissions(), fetchAvailableRobots()]);
-          sessionStorage.removeItem('current_selection');
-          sessionStorage.removeItem('temp_select_step');
-          setSelection({ missionId: null, zoneId: null, robotId: null });
-
-          alert("배정이 초기화 되었습니다. 새로운 미션을 선택해주세요.");
-          setStep(1);
-        } catch (error) {
-          console.error("해제 API 호출 실패:", error);
-          alert("관제 해제 처리 중 오류가 발생했습니다.");
-        }
-      }
     }
   };
 
@@ -123,7 +106,6 @@ function MissionRobotSelect({ setSelection }) {
     .filter(z => z.robotId !== null && z.robotId !== undefined)
     .map(z => String(z.robotId));
 
-    console.log(localStorage.getItem("username"));
   return (
     <div className="select_container">
       <div className="step_indicator">
@@ -142,16 +124,17 @@ function MissionRobotSelect({ setSelection }) {
             {missions.map((m) => {
               const isCompleted = m.status === "COMPLETED";
               return (
-                <div 
+                <button type="button"
                   key={`m-${m.id}`}
-                  className="item_card mission_card" 
+                  className="item_card mission_card"
+                  disabled={isCompleted || isAssigning}
                   onClick={() => !isCompleted && selectHandler('missionId', m.id)}>
                   <span className="mission_tag">Mission</span>
                   <h3 className="card_title">{m.description} {isCompleted && "(종료된 미션)"}</h3>
                   <span className="action_label">
                     {isCompleted ? "선택불가" : "선택하기"}
                   </span>
-                </div>
+                </button>
               );
             })}
           </div>
@@ -168,9 +151,10 @@ function MissionRobotSelect({ setSelection }) {
               || z.status === 'COMPLETED';
 
               return (
-                <div
+                <button type="button"
                   key={`z-${z.id}`}
                   className={`item_card zone_card ${isTaken ? 'disabled_card' : ''}`}
+                  disabled={isTaken || isAssigning}
                   onClick={() => !isTaken && selectHandler('zoneId', z.id)}
                 >
                   <span className='zone_tag'>Zone</span>
@@ -179,11 +163,11 @@ function MissionRobotSelect({ setSelection }) {
                     {z.status === 'COMPLETED' ? '탐색 완료' :
                     isTaken ? `배정 불가 (${z.operator})` : '선택하기'}
                   </span>
-                </div>
+                </button>
               );
             })}
           </div>
-          <button className="back_btn" onClick={() => {
+          <button type="button" className="back_btn" disabled={isAssigning} onClick={() => {
             setLocalSelection({ missionId: null, zoneId: null, robotId: null });
             setStep(1);
           }}>이전 단계로</button>
@@ -197,13 +181,14 @@ function MissionRobotSelect({ setSelection }) {
           <div className="card_grid">
             {availableRobots.map((r) => {
               const isRobotBusy = busyRobotIds.includes(String(r.robot_key));
-              const isOffline = r.status === '오프라인';
-              const canNotSelect = isRobotBusy || isOffline;
+              const isUnavailable = r.status !== '온라인';
+              const canNotSelect = isRobotBusy || isUnavailable;
 
               return (
-                <div 
+                <button type="button"
                   key={`r-${r.id}`} 
                   className={`item_card robot_card ${canNotSelect ? 'disabled_card' : ''}`} 
+                  disabled={canNotSelect || isAssigning}
                   onClick={() => !canNotSelect && selectHandler('robotId', r.robot_key)}
                 >
                   <div className="robot_icon">🤖</div>
@@ -211,14 +196,14 @@ function MissionRobotSelect({ setSelection }) {
                   <p className="robot_status" style={{ color: r.status === '온라인' ? '#10b981' : '#ef4444' }}>
                     {r.status} {isRobotBusy && "(임무 중)"}
                   </p>
-                </div>
+                </button>
               );
             })}
           </div>
-          <button className="back_btn" onClick={() => {
+          <button type="button" className="back_btn" disabled={isAssigning} onClick={() => {
             setLocalSelection(prev => ({ ...prev, zoneId: null, robotId: null }));
             setStep(2);
-          }}>이전 단계로</button>
+          }}>{isAssigning ? '배정 처리 중...' : '이전 단계로'}</button>
         </section>
       )}
     </div>

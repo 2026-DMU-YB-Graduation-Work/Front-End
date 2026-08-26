@@ -1,56 +1,192 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useRef } from 'react';
 import axios from 'axios';
 import { API_URL } from '../config';
+import { createControlSessionId, isMovementShortcut } from '../utils/control';
 
-const RobotController = ({ robotId }) => {
-    const isProcessing = useRef(false);
+const RobotController = ({ robotId, disabled = false, onStatus = () => {} }) => {
+    const activeCommandRef = useRef(null);
+    const heartbeatRef = useRef(null);
+    const pressedKeysRef = useRef(new Set());
+    const pointersRef = useRef(new Map());
+    const issuedAtRef = useRef(0);
+    const controlSessionRef = useRef(createControlSessionId());
+    const commandIdRef = useRef(null);
 
-    const sendMoveCommand = async (gait) => {
-        if (isProcessing.current) return;
-        
-        const token = localStorage.getItem("token"); 
+    const reportError = useCallback((error) => {
+        const status = error.response?.status;
+        const serverMessage = error.response?.data?.error;
+        const message = status === 409 && serverMessage?.includes('browser tab')
+            ? '다른 브라우저 탭에서 이 로봇을 조종하고 있습니다.'
+            : status === 409 && serverMessage?.includes('offline')
+                ? '로봇이 오프라인이어서 이동 명령을 보낼 수 없습니다.'
+                : status === 401 || status === 403
+                    ? '로봇 제어 권한이 없거나 로그인이 만료되었습니다.'
+                    : status === 503
+                        ? 'MQTT 연결 장애로 명령을 전달하지 못했습니다.'
+                        : '로봇 제어 명령 전송에 실패했습니다.';
+        onStatus({ type: 'error', message });
+    }, [onStatus]);
 
+    const sendMoveCommand = useCallback(async (gait, reportSuccess = true, commandId = commandIdRef.current) => {
+        const token = localStorage.getItem('token');
+        if (!token || !robotId) return false;
         try {
-            isProcessing.current = true;
-            await axios.post(
-                `${API_URL}/robots/${robotId}/command/move`,
-                { gait: gait },
-                {
-                    // 2. 헤더에 JWT 토큰 실어주기
-                    headers: {
-                        Authorization: `Bearer ${token}`
-                    }
-                }
+            const issuedAt = Math.max(Date.now(), issuedAtRef.current + 1);
+            issuedAtRef.current = issuedAt;
+            const response = await axios.post(
+                `${API_URL}/robots/${encodeURIComponent(robotId)}/command/move`,
+                { gait, issuedAt, controlSession: controlSessionRef.current, commandId },
+                { headers: { Authorization: `Bearer ${token}` } }
             );
-            console.log(`[인증됨] 명령 전송: ${gait}`);
-        } catch (error) {
-            if (error.response?.status === 403) {
-                console.error("권한이 없습니다. 관리자 로그인이 필요합니다.");
-            } else {
-                console.error("명령 전송 실패:", error);
+            if (reportSuccess) {
+                onStatus({
+                    type: 'pending',
+                    commandId: response.data?.commandId || null,
+                    message: gait === 'STOP'
+                        ? '로봇 정지 적용을 확인하고 있습니다.'
+                        : '로봇이 명령을 적용했는지 확인하고 있습니다.'
+                });
             }
-        } finally {
-            setTimeout(() => { isProcessing.current = false; }, 200);
+            return true;
+        } catch (error) {
+            reportError(error);
+            return false;
         }
-    };
+    }, [onStatus, reportError, robotId]);
+
+    const stopCommand = useCallback(() => {
+        if (heartbeatRef.current !== null) {
+            clearInterval(heartbeatRef.current);
+            heartbeatRef.current = null;
+        }
+        if (activeCommandRef.current === null) return;
+        activeCommandRef.current = null;
+        const commandId = createControlSessionId();
+        commandIdRef.current = commandId;
+        void sendMoveCommand('STOP', true, commandId);
+    }, [sendMoveCommand]);
+
+    const startCommand = useCallback((gait) => {
+        if (disabled) return;
+        if (heartbeatRef.current !== null) clearInterval(heartbeatRef.current);
+        activeCommandRef.current = gait;
+        const sendHeartbeat = (reportSuccess = false) => {
+            const commandId = createControlSessionId();
+            commandIdRef.current = commandId;
+            void sendMoveCommand(gait, reportSuccess, commandId).then((sent) => {
+                if (!sent && activeCommandRef.current === gait) {
+                    activeCommandRef.current = null;
+                    if (heartbeatRef.current !== null) clearInterval(heartbeatRef.current);
+                    heartbeatRef.current = null;
+                }
+            });
+        };
+        sendHeartbeat(true);
+        heartbeatRef.current = setInterval(() => {
+            if (activeCommandRef.current === gait) sendHeartbeat();
+        }, 500);
+    }, [disabled, sendMoveCommand]);
+
+    const emergencyStop = useCallback(async () => {
+        pressedKeysRef.current.clear();
+        pointersRef.current.clear();
+        if (heartbeatRef.current !== null) clearInterval(heartbeatRef.current);
+        heartbeatRef.current = null;
+        activeCommandRef.current = null;
+        const commandId = createControlSessionId();
+        commandIdRef.current = commandId;
+        try {
+            const response = await axios.post(`${API_URL}/robots/${encodeURIComponent(robotId)}/command/stop`, {}, {
+                headers: { Authorization: `Bearer ${localStorage.getItem('token') || ''}` }
+            });
+            onStatus({ type: 'pending', commandId: response.data?.commandId || commandId,
+                message: '긴급 정지 적용을 확인하고 있습니다.' });
+        } catch (error) {
+            reportError(error);
+        }
+    }, [onStatus, reportError, robotId]);
 
     useEffect(() => {
+        const pressedKeys = pressedKeysRef.current;
+        const pointerCommands = pointersRef.current;
+        const commandByKey = { w: 'WALK', s: 'BACKWARD', a: 'TURN_LEFT', d: 'TURN_RIGHT' };
         const handleKeyDown = (event) => {
-            if (event.target.tagName === 'INPUT') return;
+            if (disabled || !isMovementShortcut(event)) return;
+            event.preventDefault();
             const key = event.key.toLowerCase();
-            switch (key) {
-                case 'w': sendMoveCommand('WALK'); break;
-                case 's': sendMoveCommand('BACKWARD'); break;
-                case 'a': sendMoveCommand('TURN_LEFT'); break;
-                case 'd': sendMoveCommand('TURN_RIGHT'); break;
-                default: break;
-            }
+            if (pressedKeys.has(key)) return;
+            pressedKeys.add(key);
+            startCommand(commandByKey[key]);
+        };
+        const handleKeyUp = (event) => {
+            if (event.ctrlKey || event.metaKey || event.altKey) return;
+            const key = String(event.key || '').toLowerCase();
+            if (!commandByKey[key]) return;
+            pressedKeys.delete(key);
+            const remaining = Array.from(pressedKeys);
+            if (remaining.length === 0) stopCommand();
+            else startCommand(commandByKey[remaining[remaining.length - 1]]);
+        };
+        const handleBlur = () => {
+            pressedKeys.clear();
+            pointerCommands.clear();
+            stopCommand();
         };
         window.addEventListener('keydown', handleKeyDown);
-        return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [robotId]);
+        window.addEventListener('keyup', handleKeyUp);
+        window.addEventListener('blur', handleBlur);
+        window.addEventListener('ares:stop-robot-control', handleBlur);
+        return () => {
+            window.removeEventListener('keydown', handleKeyDown);
+            window.removeEventListener('keyup', handleKeyUp);
+            window.removeEventListener('blur', handleBlur);
+            window.removeEventListener('ares:stop-robot-control', handleBlur);
+            pressedKeys.clear();
+            pointerCommands.clear();
+            stopCommand();
+        };
+    }, [disabled, startCommand, stopCommand]);
 
-    return null;
+    useEffect(() => {
+        if (disabled) stopCommand();
+    }, [disabled, stopCommand]);
+
+    const startPointerCommand = (event, gait) => {
+        if (disabled) return;
+        event.preventDefault();
+        event.currentTarget.setPointerCapture?.(event.pointerId);
+        pointersRef.current.set(event.pointerId, gait);
+        startCommand(gait);
+    };
+    const stopPointerCommand = (event) => {
+        pointersRef.current.delete(event.pointerId);
+        const remaining = Array.from(pointersRef.current.values());
+        if (remaining.length === 0) stopCommand();
+        else startCommand(remaining[remaining.length - 1]);
+    };
+
+    return (
+        <div className="robot_control_pad" aria-label="로봇 수동 조종기">
+            <button type="button" className="key" disabled={disabled}
+                aria-label="전진" onPointerDown={(e) => startPointerCommand(e, 'WALK')}
+                onPointerUp={stopPointerCommand} onPointerCancel={stopPointerCommand}>W</button>
+            <div className="key_row">
+                <button type="button" className="key" disabled={disabled}
+                    aria-label="좌회전" onPointerDown={(e) => startPointerCommand(e, 'TURN_LEFT')}
+                    onPointerUp={stopPointerCommand} onPointerCancel={stopPointerCommand}>A</button>
+                <button type="button" className="key" disabled={disabled}
+                    aria-label="후진" onPointerDown={(e) => startPointerCommand(e, 'BACKWARD')}
+                    onPointerUp={stopPointerCommand} onPointerCancel={stopPointerCommand}>S</button>
+                <button type="button" className="key" disabled={disabled}
+                    aria-label="우회전" onPointerDown={(e) => startPointerCommand(e, 'TURN_RIGHT')}
+                    onPointerUp={stopPointerCommand} onPointerCancel={stopPointerCommand}>D</button>
+            </div>
+            <button type="button" className="emergency_stop_btn" onClick={emergencyStop}>
+                긴급 정지
+            </button>
+            {disabled && <p className="control_disabled_text">센서 연결 후 조종할 수 있습니다.</p>}
+        </div>
+    );
 };
 
 export default RobotController;
