@@ -11,6 +11,8 @@ const RobotController = ({ robotId, disabled = false, onStatus = () => {} }) => 
     const issuedAtRef = useRef(0);
     const controlSessionRef = useRef(createControlSessionId());
     const commandIdRef = useRef(null);
+    const onStatusRef = useRef(onStatus);
+    onStatusRef.current = onStatus;
 
     const reportError = useCallback((error) => {
         const status = error.response?.status;
@@ -24,8 +26,8 @@ const RobotController = ({ robotId, disabled = false, onStatus = () => {} }) => 
                     : status === 503
                         ? 'MQTT 연결 장애로 명령을 전달하지 못했습니다.'
                         : '로봇 제어 명령 전송에 실패했습니다.';
-        onStatus({ type: 'error', message });
-    }, [onStatus]);
+        onStatusRef.current({ type: 'error', message });
+    }, []);
 
     const sendMoveCommand = useCallback(async (gait, reportSuccess = true, commandId = commandIdRef.current) => {
         const token = localStorage.getItem('token');
@@ -33,33 +35,35 @@ const RobotController = ({ robotId, disabled = false, onStatus = () => {} }) => 
         try {
             const issuedAt = Math.max(Date.now(), issuedAtRef.current + 1);
             issuedAtRef.current = issuedAt;
-            const response = await axios.post(
-                `${API_URL}/robots/${encodeURIComponent(robotId)}/command/move`,
-                { gait, issuedAt, controlSession: controlSessionRef.current, commandId },
-                { headers: { Authorization: `Bearer ${token}` } }
-            );
             if (reportSuccess) {
-                onStatus({
+                onStatusRef.current({
                     type: 'pending',
-                    commandId: response.data?.commandId || null,
+                    commandId,
                     message: gait === 'STOP'
                         ? '로봇 정지 적용을 확인하고 있습니다.'
                         : '로봇이 명령을 적용했는지 확인하고 있습니다.'
                 });
             }
+            await axios.post(
+                `${API_URL}/robots/${encodeURIComponent(robotId)}/command/move`,
+                { gait, issuedAt, controlSession: controlSessionRef.current, commandId },
+                { headers: { Authorization: `Bearer ${token}` } }
+            );
             return true;
         } catch (error) {
-            reportError(error);
+            // A delayed failure from an older heartbeat must not overwrite or
+            // cancel a newer command in the same direction.
+            if (commandIdRef.current === commandId) reportError(error);
             return false;
         }
-    }, [onStatus, reportError, robotId]);
+    }, [reportError, robotId]);
 
-    const stopCommand = useCallback(() => {
+    const stopCommand = useCallback((force = false) => {
         if (heartbeatRef.current !== null) {
             clearInterval(heartbeatRef.current);
             heartbeatRef.current = null;
         }
-        if (activeCommandRef.current === null) return;
+        if (activeCommandRef.current === null && !force) return;
         activeCommandRef.current = null;
         const commandId = createControlSessionId();
         commandIdRef.current = commandId;
@@ -74,10 +78,11 @@ const RobotController = ({ robotId, disabled = false, onStatus = () => {} }) => 
             const commandId = createControlSessionId();
             commandIdRef.current = commandId;
             void sendMoveCommand(gait, reportSuccess, commandId).then((sent) => {
-                if (!sent && activeCommandRef.current === gait) {
-                    activeCommandRef.current = null;
-                    if (heartbeatRef.current !== null) clearInterval(heartbeatRef.current);
-                    heartbeatRef.current = null;
+                if (!sent && activeCommandRef.current === gait
+                    && commandIdRef.current === commandId) {
+                    // Current heartbeat failure requires an explicit STOP;
+                    // do not wait for the Pi watchdog.
+                    stopCommand();
                 }
             });
         };
@@ -85,7 +90,7 @@ const RobotController = ({ robotId, disabled = false, onStatus = () => {} }) => 
         heartbeatRef.current = setInterval(() => {
             if (activeCommandRef.current === gait) sendHeartbeat();
         }, 500);
-    }, [disabled, sendMoveCommand]);
+    }, [disabled, sendMoveCommand, stopCommand]);
 
     const emergencyStop = useCallback(async () => {
         pressedKeysRef.current.clear();
@@ -99,12 +104,15 @@ const RobotController = ({ robotId, disabled = false, onStatus = () => {} }) => 
             const response = await axios.post(`${API_URL}/robots/${encodeURIComponent(robotId)}/command/stop`, {}, {
                 headers: { Authorization: `Bearer ${localStorage.getItem('token') || ''}` }
             });
-            onStatus({ type: 'pending', commandId: response.data?.commandId || commandId,
-                message: '긴급 정지 적용을 확인하고 있습니다.' });
+            // This endpoint returns 200 only after the exact STOP receipt reached APPLIED.
+            // Reporting it as pending can regress an earlier STOMP APPLIED notification and
+            // later produce a false client-side timeout.
+            onStatusRef.current({ type: 'success', commandId: response.data?.commandId || commandId,
+                message: '긴급 정지가 로봇에 적용되었습니다.' });
         } catch (error) {
             reportError(error);
         }
-    }, [onStatus, reportError, robotId]);
+    }, [reportError, robotId]);
 
     useEffect(() => {
         const pressedKeys = pressedKeysRef.current;
@@ -132,15 +140,20 @@ const RobotController = ({ robotId, disabled = false, onStatus = () => {} }) => 
             pointerCommands.clear();
             stopCommand();
         };
+        const handleSafetyStop = () => {
+            pressedKeys.clear();
+            pointerCommands.clear();
+            stopCommand(true);
+        };
         window.addEventListener('keydown', handleKeyDown);
         window.addEventListener('keyup', handleKeyUp);
         window.addEventListener('blur', handleBlur);
-        window.addEventListener('ares:stop-robot-control', handleBlur);
+        window.addEventListener('ares:stop-robot-control', handleSafetyStop);
         return () => {
             window.removeEventListener('keydown', handleKeyDown);
             window.removeEventListener('keyup', handleKeyUp);
             window.removeEventListener('blur', handleBlur);
-            window.removeEventListener('ares:stop-robot-control', handleBlur);
+            window.removeEventListener('ares:stop-robot-control', handleSafetyStop);
             pressedKeys.clear();
             pointerCommands.clear();
             stopCommand();

@@ -10,6 +10,8 @@ function RobotAdd() {
     const [robots, setRobots] = useState([]); 
     const [errorMessage, setErrorMessage] = useState("");
     const [busy, setBusy] = useState(false);
+    const [editingRobotKey, setEditingRobotKey] = useState("");
+    const [editingVideoUrl, setEditingVideoUrl] = useState("");
 
     const getAuthHeader = useCallback(() => {
         const token = localStorage.getItem("token");
@@ -72,6 +74,55 @@ function RobotAdd() {
         }
     };
 
+    const startVideoUrlEdit = (robot) => {
+        setEditingRobotKey(robot.robot_key);
+        setEditingVideoUrl(robot.video_url || "");
+        setErrorMessage("");
+    };
+
+    const cancelVideoUrlEdit = () => {
+        setEditingRobotKey("");
+        setEditingVideoUrl("");
+    };
+
+    const updateVideoUrl = async (robotKey) => {
+        if (busy) return;
+        if (!editingVideoUrl.trim()) {
+            setErrorMessage("Jetson Nano 분석 영상 주소를 입력해주세요.");
+            return;
+        }
+        setBusy(true);
+        setErrorMessage("");
+        try {
+            const res = await fetch(
+                `${API_BASE_URL}/${encodeURIComponent(robotKey)}/video`,
+                {
+                    method: 'PATCH',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        ...getAuthHeader()
+                    },
+                    body: JSON.stringify({ videoUrl: editingVideoUrl })
+                }
+            );
+            if (!res.ok) {
+                const message = await res.text();
+                setErrorMessage(message || "분석 영상 주소 수정에 실패했습니다.");
+                return;
+            }
+            const updatedRobot = await res.json();
+            setRobots(prev => prev.map(robot => (
+                robot.robot_key === updatedRobot.robot_key ? updatedRobot : robot
+            )));
+            cancelVideoUrlEdit();
+        } catch (error) {
+            console.error("분석 영상 주소 수정 에러:", error);
+            setErrorMessage("서버 연결 문제로 분석 영상 주소를 수정하지 못했습니다.");
+        } finally {
+            setBusy(false);
+        }
+    };
+
     // 로봇 삭제
     const deleteRobot = async (id) => {
         if (!busy && window.confirm("이 로봇을 목록에서 제거하시겠습니까?")) {
@@ -118,12 +169,12 @@ function RobotAdd() {
                         placeholder="예: ARES-001"
                         className="robot_input"
                     />
-                    <label className="robot_label">라즈베리파이 영상 주소</label>
+                    <label className="robot_label">Jetson Nano 분석 영상 주소</label>
                     <input
                         type="url"
                         value={videoUrl}
                         onChange={(e) => setVideoUrl(e.target.value)}
-                        placeholder="예: http://192.168.0.21:5000/video_feed"
+                        placeholder="예: http://192.168.0.31:5001/video_feed"
                         className="robot_input"
                     />
                     
@@ -147,9 +198,43 @@ function RobotAdd() {
                                 <h4 className="robot_key_display">{robot.robot_key}</h4>
                                 <div className="robot_info">
                                     <p><strong>최근 통신:</strong> {robot.last_seen_at}</p>
+                                    <p className="robot_video_url" title={robot.video_url || ''}>
+                                        <strong>분석 영상:</strong> {robot.video_url || '미설정'}
+                                    </p>
                                 </div>
+                                {editingRobotKey === robot.robot_key && (
+                                    <div className="video_edit_form">
+                                        <label htmlFor={`video-url-${robot.id}`}>Jetson Nano 분석 영상 주소</label>
+                                        <input
+                                            id={`video-url-${robot.id}`}
+                                            type="url"
+                                            value={editingVideoUrl}
+                                            onChange={(event) => setEditingVideoUrl(event.target.value)}
+                                            disabled={busy}
+                                        />
+                                        <div className="video_edit_actions">
+                                            <button
+                                                type="button"
+                                                disabled={busy}
+                                                onClick={() => updateVideoUrl(robot.robot_key)}
+                                            >
+                                                저장
+                                            </button>
+                                            <button type="button" disabled={busy} onClick={cancelVideoUrlEdit}>
+                                                취소
+                                            </button>
+                                        </div>
+                                    </div>
+                                )}
                                 <div className="robot_actions">
-                                    
+                                    <button
+                                        type="button"
+                                        className="edit_btn"
+                                        disabled={busy}
+                                        onClick={() => startVideoUrlEdit(robot)}
+                                    >
+                                        영상 주소 수정
+                                    </button>
                                     <button 
                                         className="remove_btn" 
                                         disabled={busy}

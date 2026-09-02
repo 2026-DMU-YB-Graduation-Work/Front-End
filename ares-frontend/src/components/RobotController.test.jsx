@@ -47,6 +47,101 @@ describe('로봇 조종 사용자 입력 안전성', () => {
     ));
   });
 
+  it('긴급 STOP HTTP 200은 이미 APPLIED이므로 success를 보고한다', async () => {
+    const onStatus = vi.fn();
+    axios.post.mockResolvedValueOnce({ data: {
+      sent: true, result: 'APPLIED', commandId: 'stop-exact-id',
+    } });
+    render(<RobotController robotId="robot-01" onStatus={onStatus} />);
+
+    fireEvent.click(screen.getByRole('button', { name: '긴급 정지' }));
+
+    await waitFor(() => expect(onStatus).toHaveBeenCalledWith(expect.objectContaining({
+      type: 'success', commandId: 'stop-exact-id', message: expect.stringContaining('적용'),
+    })));
+    expect(onStatus).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'pending' }));
+  });
+
+  it('이동 요청 전에 exact commandId pending을 등록하고 HTTP 완료 뒤 다시 쓰지 않는다', async () => {
+    const onStatus = vi.fn();
+    let resolveRequest;
+    axios.post.mockReturnValueOnce(new Promise((resolve) => {
+      resolveRequest = resolve;
+    }));
+    render(<RobotController robotId="robot-01" onStatus={onStatus} />);
+
+    fireEvent.keyDown(window, { key: 'w' });
+
+    expect(onStatus).toHaveBeenCalledTimes(1);
+    const pending = onStatus.mock.calls[0][0];
+    expect(pending).toEqual(expect.objectContaining({ type: 'pending' }));
+    const request = axios.post.mock.calls[0][1];
+    expect(pending.commandId).toBe(request.commandId);
+
+    await act(async () => resolveRequest({ data: {
+      sent: true, commandId: request.commandId,
+    } }));
+    expect(onStatus).toHaveBeenCalledTimes(1);
+    fireEvent.keyUp(window, { key: 'w' });
+  });
+
+  it('이전 heartbeat 실패가 늦게 와도 최신 같은 방향 제어를 취소하지 않는다', async () => {
+    vi.useFakeTimers();
+    const requests = [];
+    axios.post.mockImplementation((url, body) => {
+      if (body?.gait === 'WALK') {
+        return new Promise((resolve, reject) => requests.push({ resolve, reject }));
+      }
+      return Promise.resolve({ data: { sent: true } });
+    });
+    const onStatus = vi.fn();
+    render(<RobotController robotId="robot-01" onStatus={onStatus} />);
+
+    fireEvent.keyDown(window, { key: 'w' });
+    await act(async () => vi.advanceTimersByTimeAsync(500));
+    expect(requests).toHaveLength(2);
+
+    await act(async () => requests[1].resolve({ data: { sent: true } }));
+    await act(async () => requests[0].reject({ response: { status: 503 } }));
+
+    const stopBeforeRelease = axios.post.mock.calls.filter(
+      (call) => call[1]?.gait === 'STOP'
+    );
+    expect(stopBeforeRelease).toHaveLength(0);
+    expect(onStatus).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'error' }));
+
+    await act(async () => vi.advanceTimersByTimeAsync(500));
+    expect(requests).toHaveLength(3);
+    fireEvent.keyUp(window, { key: 'w' });
+    vi.useRealTimers();
+  });
+
+  it('부모 onStatus 함수가 바뀌어도 활성 이동 effect를 정리하지 않는다', async () => {
+    const firstStatus = vi.fn();
+    const { rerender } = render(
+      <RobotController robotId="robot-01" onStatus={firstStatus} />
+    );
+    fireEvent.keyDown(window, { key: 'w' });
+    await waitFor(() => expect(
+      axios.post.mock.calls.some((call) => call[1]?.gait === 'WALK')
+    ).toBe(true));
+
+    rerender(<RobotController robotId="robot-01" onStatus={vi.fn()} />);
+
+    expect(axios.post.mock.calls.some((call) => call[1]?.gait === 'STOP')).toBe(false);
+    fireEvent.keyUp(window, { key: 'w' });
+  });
+
+  it('안전 정지 이벤트는 활성 입력이 없어도 fresh STOP을 전송한다', async () => {
+    render(<RobotController robotId="robot-01" />);
+
+    window.dispatchEvent(new Event('ares:stop-robot-control'));
+
+    await waitFor(() => expect(
+      axios.post.mock.calls.some((call) => call[1]?.gait === 'STOP')
+    ).toBe(true));
+  });
+
   it('모바일 멀티터치에서 한 손가락을 떼어도 남은 방향을 유지한다', async () => {
     render(<RobotController robotId="robot-01" />);
     const forward = screen.getByRole('button', { name: '전진' });
@@ -71,7 +166,10 @@ describe('로봇 조종 사용자 입력 안전성', () => {
     await waitFor(() => expect(onStatus).toHaveBeenCalledWith(expect.objectContaining({
       type: 'error',
       message: expect.stringContaining('MQTT')
-    }))); 
+    })));
+    await waitFor(() => expect(
+      axios.post.mock.calls.some((call) => call[1]?.gait === 'STOP')
+    ).toBe(true));
   });
 
   it('로봇 식별자를 URL 경로에 안전하게 인코딩한다', async () => {

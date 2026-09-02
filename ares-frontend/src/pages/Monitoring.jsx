@@ -7,7 +7,8 @@ import { useNavigate } from '../router-hooks';
 import { useMissions } from '../context/MissionContext';
 import { API_URL, BACKEND_URL } from '../config';
 import AuthenticatedMjpeg from '../components/AuthenticatedMjpeg';
-import { formatSensorNumber, parseSensorTimestamp } from '../utils/sensors';
+import DeadReckoningMap from '../components/DeadReckoningMap';
+import { formatSensorNumber, getPostureDiagnostic, isSensorTimestampFresh, parseSensorTimestamp } from '../utils/sensors';
 import { parseDetectionConfidence } from '../utils/survivors';
 
 // A direction change can require 24 stand frames plus 24 gait frames. At the
@@ -15,6 +16,16 @@ import { parseDetectionConfidence } from '../utils/survivors';
 // 17.76 seconds, so keep UI feedback below Spring's 30-second receipt TTL while
 // allowing the full hardware transition to finish.
 const COMMAND_RESULT_TIMEOUT_MS = 20_000;
+const ALERT_FRESHNESS_MS = 30_000;
+
+function mergeControlStatus(current, incoming) {
+  if (!incoming) return current;
+  const sameCommand = Boolean(current?.commandId)
+    && current.commandId === incoming.commandId;
+  const currentTerminal = current?.type === 'success' || current?.type === 'error';
+  if (sameCommand && currentTerminal && incoming.type === 'pending') return current;
+  return incoming;
+}
 
 function Monitoring({ isLive, startStream, stopStream, selection, resetSelection }) {
   const navigate = useNavigate();
@@ -32,52 +43,105 @@ function Monitoring({ isLive, startStream, stopStream, selection, resetSelection
   const [latestAlert, setLatestAlert] = useState(null);
   const [controlStatus, setControlStatus] = useState(null);
   const lastMessageKeyRef = useRef('');
+  const lastAlertRef = useRef({ detectedAt: 0, eventId: '' });
+  const lastStatusAtRef = useRef(0);
   const sensorConnectedRef = useRef(false);
   const lastSensorAtRef = useRef(null);
   const [robotStatus, setRobotStatus] = useState(null);
+  const sensorScopeKey = JSON.stringify([
+    selection?.robotId ?? '', selection?.missionId ?? '', selection?.zoneId ?? '',
+  ]);
+  const sensorScopeKeyRef = useRef(sensorScopeKey);
+  sensorScopeKeyRef.current = sensorScopeKey;
 
   const [sensorData, setSensorData] = useState({});
+
+  useEffect(() => {
+    if (!latestAlert) return undefined;
+    const detectedAt = parseSensorTimestamp(latestAlert.timestamp ?? latestAlert.detectedAt);
+    const remaining = detectedAt
+      ? Math.max(0, ALERT_FRESHNESS_MS - (Date.now() - detectedAt.getTime()))
+      : 0;
+    const timer = window.setTimeout(() => setLatestAlert(null), remaining);
+    return () => window.clearTimeout(timer);
+  }, [latestAlert]);
 
   useEffect(() => {
     if (controlStatus?.type !== 'pending') return undefined;
     const pendingCommandId = controlStatus.commandId;
     const timer = window.setTimeout(() => {
-      setControlStatus((current) => current?.type === 'pending'
-        && current.commandId === pendingCommandId
-        ? { type: 'error', commandId: pendingCommandId,
-            message: '로봇의 명령 적용 확인이 시간 내 도착하지 않았습니다.' }
-        : current);
+      window.dispatchEvent(new Event('ares:stop-robot-control'));
+      setControlStatus((current) => {
+        if (current?.type !== 'pending' || current.commandId !== pendingCommandId) {
+          return current;
+        }
+        return { type: 'error', commandId: pendingCommandId,
+          message: '로봇의 명령 적용 확인이 시간 내 도착하지 않았습니다. 안전 정지를 요청했습니다.' };
+      });
     }, COMMAND_RESULT_TIMEOUT_MS);
     return () => window.clearTimeout(timer);
   }, [controlStatus?.type, controlStatus?.commandId]);
 
   const {missions} = useMissions();
 
-  const applySensorData = (data) => {
+  const applySensorData = (data, expectedRobotId, expectedScopeKey) => {
     const receivedRobotId = String(data.robotId || '').trim();
+    if (sensorScopeKeyRef.current !== expectedScopeKey
+        || receivedRobotId.toLowerCase() !== String(expectedRobotId).toLowerCase()) {
+      return false;
+    }
     const measuredAt = parseSensorTimestamp(data.measuredAt ?? data.timestamp);
+    if (!measuredAt) return false;
+    const currentMeasuredAt = lastSensorAtRef.current;
+    if (currentMeasuredAt && measuredAt.getTime() <= currentMeasuredAt.getTime()) {
+      return false;
+    }
     lastSensorAtRef.current = measuredAt;
     setLastSensorAt(measuredAt);
     setLastSensorRobotId(receivedRobotId);
-    setSensorData((prev)=>({
-      ...prev,
-      temperature: data.temperature ?? prev.temperature,
-      humidity: data.humidity ?? prev.humidity,
-      gasLevel: data.gas?.level ?? prev.gasLevel,
-      gasUnit: data.gas?.unit ?? prev.gasUnit,
-      posX: data.position?.posX ?? prev.posX,
-      posY: data.position?.posY ?? prev.posY,
-      heading: data.position?.heading ?? prev.heading,
-      frontDistance: data.frontDistance ?? prev.frontDistance,
-      speed: data.speed ?? prev.speed,
-      obstacleWarning: data.obstacleWarning ?? prev.obstacleWarning
-    }));
+    setSensorData({
+      robotId: receivedRobotId,
+      scopeKey: expectedScopeKey,
+      measuredAt: measuredAt.getTime(),
+      temperature: data.temperature,
+      humidity: data.humidity,
+      gasLevel: data.gas?.level,
+      gasUnit: data.gas?.unit,
+      posX: data.position?.posX,
+      posY: data.position?.posY,
+      heading: data.position?.heading,
+      frontDistance: data.frontDistance,
+      speed: data.speed,
+      obstacleWarning: data.obstacleWarning,
+      // posture is one coherent snapshot. Never retain a previous ACTIVE state
+      // when a new legacy/fault payload omits it.
+      posture: data.posture && typeof data.posture === 'object' ? data.posture : null,
+    });
+    return true;
+  };
+
+  const applyRobotStatus = (data, expectedRobotId, expectedScopeKey) => {
+    if (sensorScopeKeyRef.current !== expectedScopeKey
+        || data?.type !== 'ROBOT_STATUS'
+        || String(data.robotId || '').trim().toLowerCase()
+          !== String(expectedRobotId).trim().toLowerCase()) return false;
+    const statusAt = Number(data.receivedAt ?? data.reportedAt ?? 0);
+    if (Number.isFinite(statusAt) && statusAt > 0) {
+      if (statusAt < lastStatusAtRef.current) return false;
+      lastStatusAtRef.current = statusAt;
+    }
+    setRobotStatus(data);
+    return true;
   };
 
   const currentMission = missions.find(m => m.id === selection.missionId || m.id === Number(selection.missionId));
   const currentZone = currentMission?.zones?.find(z => Number(z.id) === Number(selection.zoneId));
-  const sensorAgeMs = lastSensorAt ? Date.now() - lastSensorAt.getTime() : Number.POSITIVE_INFINITY;
-  const sensorFresh = sensorAgeMs >= -5000 && sensorAgeMs < 5000;
+  const sensorFresh = isSensorTimestampFresh(lastSensorAt);
+  const movementReady = sensorFresh
+    && sensorConnected
+    && robotStatus?.status === 'ONLINE'
+    && robotStatus?.hardwareReady === true;
+  const postureDiagnostic = getPostureDiagnostic(sensorData.posture, lastSensorAt);
   const latestAlertConfidence = parseDetectionConfidence(latestAlert?.detectionConfidence);
   const [logs, setLogs] = useState(()=>{
       const logSave = sessionStorage.getItem("ares_logs");
@@ -154,7 +218,7 @@ function Monitoring({ isLive, startStream, stopStream, selection, resetSelection
         }
         lastMessageKeyRef.current = messageKey;
 
-        applySensorData(data);
+        applySensorData(data, robotId, sensorScopeKey);
       } catch (error) {
         setSensorConnectionError('센서 JSON 처리 실패');
         console.error('센서 WebSocket 메시지 처리 실패:', error, message.body);
@@ -165,6 +229,17 @@ function Monitoring({ isLive, startStream, stopStream, selection, resetSelection
       try {
         const data = JSON.parse(message.body);
         if (String(data.robotId || '').toLowerCase() !== normalizedRobotId) return;
+        const detectedAt = parseSensorTimestamp(data.timestamp ?? data.detectedAt);
+        if (!detectedAt) return;
+        const detectedAtMs = detectedAt.getTime();
+        const ageMs = Date.now() - detectedAtMs;
+        const eventId = typeof data.eventId === 'string' ? data.eventId : '';
+        const previous = lastAlertRef.current;
+        if (ageMs < -5000 || ageMs >= ALERT_FRESHNESS_MS
+            || detectedAtMs < previous.detectedAt
+            || (detectedAtMs === previous.detectedAt
+              && (!eventId || eventId === previous.eventId))) return;
+        lastAlertRef.current = { detectedAt: detectedAtMs, eventId };
         setLatestAlert(data);
       } catch (error) {
         console.error('사람 탐지 WebSocket 메시지 처리 실패:', error);
@@ -176,22 +251,25 @@ function Monitoring({ isLive, startStream, stopStream, selection, resetSelection
         const data = JSON.parse(message.body);
         if (String(data.robotId || '').toLowerCase() !== normalizedRobotId) return;
         if (data.type === 'ROBOT_STATUS') {
-          setRobotStatus(data);
+          applyRobotStatus(data, robotId, sensorScopeKey);
           return;
         }
         if (data.type === 'COMMAND_RESULT') {
           setControlStatus((current) => {
-            if (current?.commandId && data.commandId !== current.commandId) return current;
             if (data.status === 'FAILED') {
-              return { type: 'error', commandId: data.commandId,
-                message: `로봇 명령 적용 실패${data.reason ? `: ${data.reason}` : ''}` };
+              if (String(data.gait || '').toUpperCase() !== 'STOP') {
+                window.dispatchEvent(new Event('ares:stop-robot-control'));
+              }
+              return mergeControlStatus(current, { type: 'error', commandId: data.commandId,
+                message: `로봇 명령 적용 실패${data.reason ? `: ${data.reason}` : ''}` });
             }
+            if (current?.commandId && data.commandId !== current.commandId) return current;
             if (data.status === 'APPLIED') {
-              return { type: 'success', commandId: data.commandId,
-                message: 'Arduino가 로봇 명령 프레임을 적용했습니다.' };
+              return mergeControlStatus(current, { type: 'success', commandId: data.commandId,
+                message: 'Arduino가 로봇 명령 프레임을 적용했습니다.' });
             }
-            return { type: 'pending', commandId: data.commandId,
-              message: 'Raspberry Pi가 명령을 수신했습니다.' };
+            return mergeControlStatus(current, { type: 'pending', commandId: data.commandId,
+              message: 'Raspberry Pi가 명령을 수신했습니다.' });
           });
         }
       } catch (error) {
@@ -216,18 +294,21 @@ function Monitoring({ isLive, startStream, stopStream, selection, resetSelection
         stompClient.subscribe(statusTopic, handleStatusMessage);
       },
       onStompError: (frame) => {
+        window.dispatchEvent(new Event('ares:stop-robot-control'));
         sensorConnectedRef.current = false;
         setSensorConnected(false);
         setSensorConnectionError(frame.headers.message || 'STOMP 오류');
         console.error('STOMP 서버 오류:', frame.headers, frame.body);
       },
       onWebSocketError: (error) => {
+        window.dispatchEvent(new Event('ares:stop-robot-control'));
         sensorConnectedRef.current = false;
         setSensorConnected(false);
         setSensorConnectionError(`WebSocket 연결 실패: ${BACKEND_URL}/ws`);
         console.error(`WebSocket 연결 실패 (${BACKEND_URL}/ws):`, error);
       },
       onWebSocketClose: () => {
+        window.dispatchEvent(new Event('ares:stop-robot-control'));
         sensorConnectedRef.current = false;
         setSensorConnected(false);
       },
@@ -241,7 +322,7 @@ function Monitoring({ isLive, startStream, stopStream, selection, resetSelection
       window.removeEventListener('keydown', handleEsc);
       void stompClient.deactivate();
     };
-  }, [selection?.robotId]);
+  }, [selection?.robotId, sensorScopeKey]);
 
   useEffect(() => {
     const robotId = String(selection?.robotId || '').trim();
@@ -254,13 +335,29 @@ function Monitoring({ isLive, startStream, stopStream, selection, resetSelection
     lastSensorAtRef.current = null;
     setLastSensorRobotId('');
     setLatestAlert(null);
+    lastAlertRef.current = { detectedAt: 0, eventId: '' };
+    lastStatusAtRef.current = 0;
     setControlStatus(null);
+    setRobotStatus(null);
     setSensorData({});
+
+    const fetchRobotStatus = async () => {
+      try {
+        const response = await fetch(
+          `${API_URL}/robots/${encodeURIComponent(robotId)}/status`,
+          { headers: token ? { Authorization: `Bearer ${token}` } : {}, signal: controller.signal }
+        );
+        if (!response.ok) return;
+        const data = await response.json();
+        applyRobotStatus(data, robotId, sensorScopeKey);
+      } catch (error) {
+        if (error.name !== 'AbortError') console.error('로봇 상태 snapshot 조회 실패:', error);
+      }
+    };
 
     const fetchLatestSensor = async () => {
       const latest = lastSensorAtRef.current;
-      const ageMs = latest ? Date.now() - latest.getTime() : Number.POSITIVE_INFINITY;
-      if (sensorConnectedRef.current && ageMs >= -5000 && ageMs < 5000) return;
+      if (sensorConnectedRef.current && isSensorTimestampFresh(latest)) return;
       if (requestInFlight) return;
       requestInFlight = true;
       try {
@@ -272,7 +369,7 @@ function Monitoring({ isLive, startStream, stopStream, selection, resetSelection
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
 
         const data = await response.json();
-        applySensorData(data);
+        applySensorData(data, robotId, sensorScopeKey);
       } catch (error) {
         if (error.name !== 'AbortError') console.error('최신 센서값 조회 실패:', error);
       } finally {
@@ -281,12 +378,13 @@ function Monitoring({ isLive, startStream, stopStream, selection, resetSelection
     };
 
     void fetchLatestSensor();
+    void fetchRobotStatus();
     const interval = setInterval(fetchLatestSensor, 5000);
     return () => {
       controller.abort();
       clearInterval(interval);
     };
-  }, [selection?.robotId]);
+  }, [selection?.robotId, sensorScopeKey]);
 
   
 
@@ -517,6 +615,22 @@ function Monitoring({ isLive, startStream, stopStream, selection, resetSelection
                 <span>전방 거리</span>
                 <strong>{sensorData.frontDistance ?? '-'} cm</strong>
               </div>
+              <div className="sensor_item">
+                <span>Roll</span>
+                <strong>{formatSensorNumber(sensorData.posture?.roll)}°</strong>
+              </div>
+              <div className="sensor_item">
+                <span>Pitch</span>
+                <strong>{formatSensorNumber(sensorData.posture?.pitch)}°</strong>
+              </div>
+              <div className="sensor_item">
+                <span>보정 Roll</span>
+                <strong>{formatSensorNumber(sensorData.posture?.appliedRoll)}°</strong>
+              </div>
+              <div className="sensor_item">
+                <span>보정 Pitch</span>
+                <strong>{formatSensorNumber(sensorData.posture?.appliedPitch)}°</strong>
+              </div>
             </div>
 
             <div className="system_status">
@@ -531,6 +645,16 @@ function Monitoring({ isLive, startStream, stopStream, selection, resetSelection
                   </strong>
                 </div>
                 <div className="status_tag"><span>카메라</span><strong>{cameraConnected ? '연결됨' : '미연결'}</strong></div>
+                <div className="status_tag">
+                  <span>IMU</span>
+                  <strong className={postureDiagnostic.fresh && postureDiagnostic.imuLabel === '정상'
+                    ? 'text_green' : 'text_red'}>{postureDiagnostic.imuLabel}</strong>
+                </div>
+                <div className="status_tag">
+                  <span>자세 보정</span>
+                  <strong className={postureDiagnostic.compensationActive
+                    ? 'text_green' : 'text_red'}>{postureDiagnostic.compensationLabel}</strong>
+                </div>
               </div>
               {sensorConnectionError && (
                 <p style={{ color: '#fc8181', fontSize: '11px', marginTop: '8px' }}>
@@ -546,7 +670,20 @@ function Monitoring({ isLive, startStream, stopStream, selection, resetSelection
           </div>
         </div>
 
-        
+        <DeadReckoningMap
+          key={sensorScopeKey}
+          sample={sensorData.scopeKey === sensorScopeKey
+              && sensorData.robotId?.toLowerCase() === String(selection?.robotId || '').toLowerCase()
+            ? {
+                measuredAt: sensorData.measuredAt,
+                posX: sensorData.posX,
+                posY: sensorData.posY,
+                heading: sensorData.heading,
+              }
+            : null}
+          fresh={sensorFresh}
+        />
+
         <div className="bottom_row">
           <div className="card">
             <p className="section_label">Robot control</p>
@@ -555,8 +692,10 @@ function Monitoring({ isLive, startStream, stopStream, selection, resetSelection
               {selection?.robotId && (
                 <RobotController
                   robotId={selection.robotId}
-                  disabled={!sensorFresh}
-                  onStatus={setControlStatus}
+                  disabled={!movementReady}
+                  onStatus={(incoming) => setControlStatus(
+                    (current) => mergeControlStatus(current, incoming)
+                  )}
                 />
               )}
               {controlStatus && (
@@ -577,7 +716,11 @@ function Monitoring({ isLive, startStream, stopStream, selection, resetSelection
               </span>
             </div>
             <div className="info_list">
-              <div className="info-item"><span>현재 위치</span><strong>{sensorData.posX}, {sensorData.posY}</strong></div>
+              <div className="info-item">
+                <span>Pi 추정 좌표</span>
+                <strong>({formatSensorNumber(sensorData.posX, { digits: 2 })}, {' '}
+                  {formatSensorNumber(sensorData.posY, { digits: 2 })}) m</strong>
+              </div>
               <div className="info-item"><span>이동 속도</span><strong>{sensorData.speed ?? '-'} m/s</strong></div>
               <div className="info-item"><span>탐색 모드</span><strong>수동 제어 (Spring/MQTT)</strong></div>
             </div>
@@ -588,7 +731,7 @@ function Monitoring({ isLive, startStream, stopStream, selection, resetSelection
             <h4>임무 로그</h4>
             <div className="log_list">
               <div className={`log_entry ${isLive ? 'blue' : 'orange'}`}>
-                <p>{isLive ? "실시간 영상 관제 활성화 (YOLOv8)" : "관제 연결 대기 중"}</p>
+                <p>{cameraConnected ? "Jetson Nano 분석 영상 연결됨" : isLive ? "분석 영상 연결 중" : "관제 연결 대기 중"}</p>
                 <span>{currentTime}</span>
               </div>
             </div>

@@ -180,9 +180,12 @@ Admin은 시스템 전반을 관리하는 역할입니다.
 #### 2-1. 로봇 등록
 
 1. **[로봇 관리]** 탭에서 **[로봇 고유 식별 번호]** 를 입력합니다.
-2. `http://<Raspberry-Pi-IP>:5000/video_feed` 형식의 영상 주소를 입력합니다.
-3. 백엔드 `ARES_VIDEO_ALLOWED_HOSTS`에 같은 Raspberry Pi 호스트가 등록되어 있는지 확인합니다.
+2. `http://<Jetson-Nano-IP>:5001/video_feed` 형식의 분석 영상 주소를 입력합니다.
+3. 백엔드 `ARES_VIDEO_ALLOWED_HOSTS`에 같은 Jetson Nano 호스트가 등록되어 있는지 확인합니다.
 4. **[저장]** 버튼을 클릭하여 등록을 완료합니다.
+
+기존 로봇은 카드의 **[영상 주소 수정]** 버튼에서 Jetson Nano 분석 영상 주소로 변경할 수 있습니다.
+주소 변경 후 새로 연결되는 스트림부터 변경된 주소가 적용됩니다.
 
 <img src="./ares-frontend/images/robot_add.png" width="700" />
 

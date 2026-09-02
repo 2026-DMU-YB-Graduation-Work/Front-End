@@ -1,21 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { API_URL } from '../config';
+import { createJpegAccumulator } from '../utils/mjpeg';
 
-const MAX_BUFFER_BYTES = 4 * 1024 * 1024;
-
-function findMarker(bytes, first, second, start = 0) {
-  for (let index = start; index < bytes.length - 1; index += 1) {
-    if (bytes[index] === first && bytes[index + 1] === second) return index;
-  }
-  return -1;
-}
-
-function appendBytes(left, right) {
-  const merged = new Uint8Array(left.length + right.length);
-  merged.set(left);
-  merged.set(right, left.length);
-  return merged;
-}
+const FIRST_FRAME_TIMEOUT_MS = 5000;
 
 export default function AuthenticatedMjpeg({
   robotId,
@@ -27,31 +14,45 @@ export default function AuthenticatedMjpeg({
   onConnected,
   onError,
 }) {
-  const [frameUrl, setFrameUrl] = useState('');
+  const [frame, setFrame] = useState({ robotId: '', retryKey: null, url: '' });
   const currentUrlRef = useRef('');
   const callbacksRef = useRef({ onConnected, onError });
+  const streamGenerationRef = useRef(0);
 
   useEffect(() => {
     callbacksRef.current = { onConnected, onError };
   }, [onConnected, onError]);
 
   useEffect(() => {
+    const generation = ++streamGenerationRef.current;
+    const previousUrl = currentUrlRef.current;
+    currentUrlRef.current = '';
+    if (previousUrl) URL.revokeObjectURL(previousUrl);
     if (!active || !robotId) return undefined;
 
     const controller = new AbortController();
     let connected = false;
+    let firstFrameTimedOut = false;
+    const firstFrameTimer = window.setTimeout(() => {
+      firstFrameTimedOut = true;
+      controller.abort();
+      callbacksRef.current.onError?.(new Error('첫 영상 프레임을 시간 내 수신하지 못했습니다.'));
+    }, FIRST_FRAME_TIMEOUT_MS);
 
     const replaceFrame = (jpeg) => {
+      if (controller.signal.aborted || streamGenerationRef.current !== generation) return;
       const nextUrl = URL.createObjectURL(new Blob([jpeg], { type: 'image/jpeg' }));
       const previousUrl = currentUrlRef.current;
       currentUrlRef.current = nextUrl;
-      setFrameUrl(nextUrl);
+      setFrame({ robotId, retryKey, url: nextUrl });
       if (previousUrl) URL.revokeObjectURL(previousUrl);
       if (!connected) {
         connected = true;
+        window.clearTimeout(firstFrameTimer);
         callbacksRef.current.onConnected?.();
       }
     };
+    const accumulator = createJpegAccumulator(replaceFrame);
 
     const readStream = async () => {
       const token = localStorage.getItem('token');
@@ -65,39 +66,32 @@ export default function AuthenticatedMjpeg({
       if (!response.ok || !response.body) throw new Error(`영상 연결 실패: HTTP ${response.status}`);
 
       const reader = response.body.getReader();
-      let buffer = new Uint8Array();
       while (!controller.signal.aborted) {
         const { value, done } = await reader.read();
         if (done) break;
-        buffer = appendBytes(buffer, value);
-
-        let start = findMarker(buffer, 0xff, 0xd8);
-        while (start >= 0) {
-          const end = findMarker(buffer, 0xff, 0xd9, start + 2);
-          if (end < 0) break;
-          replaceFrame(buffer.slice(start, end + 2));
-          buffer = buffer.slice(end + 2);
-          start = findMarker(buffer, 0xff, 0xd8);
-        }
-
-        if (buffer.length > MAX_BUFFER_BYTES) {
-          buffer = start >= 0 ? buffer.slice(start) : new Uint8Array();
-        }
+        if (controller.signal.aborted || streamGenerationRef.current !== generation) break;
+        accumulator.feed(value);
       }
       if (!controller.signal.aborted) throw new Error('영상 스트림이 종료되었습니다.');
     };
 
     readStream().catch((error) => {
-      if (error.name !== 'AbortError') callbacksRef.current.onError?.(error);
-    });
+      if (!firstFrameTimedOut && error.name !== 'AbortError') callbacksRef.current.onError?.(error);
+    }).finally(() => window.clearTimeout(firstFrameTimer));
 
-    return () => controller.abort();
+    return () => {
+      window.clearTimeout(firstFrameTimer);
+      controller.abort();
+      if (streamGenerationRef.current === generation) streamGenerationRef.current += 1;
+    };
   }, [active, retryKey, robotId]);
 
   useEffect(() => () => {
     if (currentUrlRef.current) URL.revokeObjectURL(currentUrlRef.current);
   }, []);
 
+  const frameUrl = active && frame.robotId === robotId && frame.retryKey === retryKey
+    ? frame.url : '';
   if (!frameUrl) return null;
   return <img src={frameUrl} className={className} style={style} alt={alt} />;
 }

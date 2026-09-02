@@ -3,7 +3,7 @@ import './AdminControl.css';
 import { useMissions } from '../context/MissionContext';
 import { API_URL } from '../config';
 import AuthenticatedMjpeg from '../components/AuthenticatedMjpeg';
-import { formatSensorNumber, parseSensorTimestamp } from '../utils/sensors';
+import { formatSensorNumber, isSensorTimestampFresh, parseSensorTimestamp } from '../utils/sensors';
 
 function AdminControl() {
   const { missions } = useMissions();
@@ -49,7 +49,7 @@ function AdminControl() {
 
   // 4. 선택된 구역 객체 찾기
   const currentZone = activeZones.find(z => Number(z.id) === Number(selectedZoneId));
-  const sensorFresh = Boolean(lastSensorAt && Date.now() - lastSensorAt.getTime() < 5000);
+  const sensorFresh = isSensorTimestampFresh(lastSensorAt);
 
   useEffect(() => {
     setSensorData(null);

@@ -1,5 +1,5 @@
 import React from 'react';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Monitoring from './Monitoring';
 
@@ -28,10 +28,27 @@ vi.mock('../context/MissionContext', () => ({
     missions: [{ id: 1, zones: [{ id: 2, zoneName: 'A 구역', robotId: 'robot-01' }] }],
   }),
 }));
-vi.mock('../components/AuthenticatedMjpeg', () => ({ default: () => null }));
+vi.mock('../components/AuthenticatedMjpeg', () => ({
+  default: ({ onConnected }) => (
+    <button type="button" data-testid="mjpeg-frame" onClick={() => onConnected?.()}>
+      frame
+    </button>
+  ),
+}));
 vi.mock('../components/RobotController', () => ({
-  default: ({ disabled }) => (
-    <button type="button" data-testid="robot-control" disabled={disabled}>control</button>
+  default: ({ disabled, onStatus }) => (
+    <div>
+      <button type="button" data-testid="robot-control" disabled={disabled}>control</button>
+      <button type="button" data-testid="stop-http-success" onClick={() => onStatus?.({
+        type: 'success', commandId: 'cmd-stop-race', message: 'HTTP APPLIED',
+      })}>http success</button>
+      <button type="button" data-testid="late-pending" onClick={() => onStatus?.({
+        type: 'pending', commandId: 'cmd-stop-race', message: 'late pending',
+      })}>late pending</button>
+      <button type="button" data-testid="new-move-pending" onClick={() => onStatus?.({
+        type: 'pending', commandId: 'cmd-new-move', message: 'new move pending',
+      })}>new move pending</button>
+    </div>
   ),
 }));
 
@@ -46,19 +63,39 @@ describe('관제 센서 신선도와 로봇 명령 결과', () => {
     vi.unstubAllGlobals();
   });
 
-  function renderMonitoring(sensor) {
+  function monitoringProps(isLive = false, robotId = 'robot-01') {
+    return {
+      isLive,
+      startStream: vi.fn(),
+      stopStream: vi.fn(),
+      selection: { missionId: 1, zoneId: 2, robotId },
+      resetSelection: vi.fn(),
+    };
+  }
+
+  function renderMonitoring(sensor, isLive = false, robotId = 'robot-01') {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
       ok: true,
       status: 200,
       json: async () => sensor,
     }));
-    return render(<Monitoring
-      isLive={false}
-      startStream={vi.fn()}
-      stopStream={vi.fn()}
-      selection={{ missionId: 1, zoneId: 2, robotId: 'robot-01' }}
-      resetSelection={vi.fn()}
-    />);
+    const props = monitoringProps(isLive, robotId);
+    return { ...render(<Monitoring {...props} />), props };
+  }
+
+  function statusValue(label) {
+    return screen.getByText(label).closest('.status_tag').querySelector('strong');
+  }
+
+  async function reportRobotReady(robotId = 'robot-01') {
+    await waitFor(() => expect(
+      stomp.subscriptions.has(`/topic/status/${robotId}`)
+    ).toBe(true));
+    act(() => stomp.subscriptions.get(`/topic/status/${robotId}`)({
+      body: JSON.stringify({
+        type: 'ROBOT_STATUS', robotId, status: 'ONLINE', hardwareReady: true,
+      }),
+    }));
   }
 
   it('늦게 도착한 센서도 measuredAt이 오래됐으면 제어를 차단한다', async () => {
@@ -72,6 +109,21 @@ describe('관제 센서 신선도와 로봇 명령 결과', () => {
     await waitFor(() => expect(screen.getByText('23.0°C')).toBeTruthy());
     expect(screen.getByTestId('robot-control').disabled).toBe(true);
     expect(screen.getAllByText('미수신').length).toBeGreaterThan(0);
+  });
+
+  it('STOMP 이벤트가 없는 초기 화면도 REST status snapshot으로 OFFLINE을 표시한다', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url) => url.includes('/status') ? {
+      ok: true, status: 200,
+      json: async () => ({ type: 'ROBOT_STATUS', robotId: 'robot-01',
+        status: 'OFFLINE', hardwareReady: false, reason: 'MQTT_LWT' }),
+    } : {
+      ok: true, status: 200,
+      json: async () => ({ robotId: 'robot-01', measuredAt: Date.now() - 10_000 }),
+    }));
+    render(<Monitoring {...monitoringProps()} />);
+
+    await waitFor(() => expect(statusValue('모터').textContent).toBe('OFFLINE'));
+    expect(screen.getByTestId('robot-control').disabled).toBe(true);
   });
 
   it('robot별 status 및 command-result 구독을 화면 상태로 반영한다', async () => {
@@ -89,6 +141,7 @@ describe('관제 센서 신선도와 로봇 명령 결과', () => {
       type: 'ROBOT_STATUS', robotId: 'robot-01', status: 'ONLINE', hardwareReady: true,
     }) }));
     expect(screen.getByText('준비됨')).toBeTruthy();
+    expect(screen.getByTestId('robot-control').disabled).toBe(false);
 
     act(() => statusHandler({ body: JSON.stringify({
       type: 'COMMAND_RESULT', robotId: 'robot-01', commandId: 'cmd-1',
@@ -97,7 +150,72 @@ describe('관제 센서 신선도와 로봇 명령 결과', () => {
     expect(screen.getByRole('status').textContent).toContain('SERVO_HW');
   });
 
+  it('후속 heartbeat 명령 FAILED도 이전 성공 상태를 덮고 제어를 fail-closed한다', async () => {
+    const stopListener = vi.fn();
+    window.addEventListener('ares:stop-robot-control', stopListener);
+    renderMonitoring({ robotId: 'robot-01', measuredAt: Date.now(), receivedAt: Date.now() });
+    await waitFor(() => expect(stomp.subscriptions.has('/topic/status/robot-01')).toBe(true));
+    const statusHandler = stomp.subscriptions.get('/topic/status/robot-01');
+    act(() => statusHandler({ body: JSON.stringify({
+      type: 'COMMAND_RESULT', robotId: 'robot-01', commandId: 'cmd-1', status: 'APPLIED',
+    }) }));
+    expect(screen.getByRole('status').textContent).toContain('적용');
+
+    act(() => statusHandler({ body: JSON.stringify({
+      type: 'COMMAND_RESULT', robotId: 'robot-01', commandId: 'cmd-2',
+      status: 'FAILED', reason: 'SERVO_TIMEOUT',
+    }) }));
+    expect(screen.getByRole('status').textContent).toContain('SERVO_TIMEOUT');
+    expect(stopListener).toHaveBeenCalled();
+    window.removeEventListener('ares:stop-robot-control', stopListener);
+  });
+
+  it('STOP 자체의 FAILED는 자동 STOP 재귀 이벤트를 만들지 않는다', async () => {
+    const stopListener = vi.fn();
+    window.addEventListener('ares:stop-robot-control', stopListener);
+    renderMonitoring({ robotId: 'robot-01', measuredAt: Date.now(), receivedAt: Date.now() });
+    await waitFor(() => expect(stomp.subscriptions.has('/topic/status/robot-01')).toBe(true));
+    const statusHandler = stomp.subscriptions.get('/topic/status/robot-01');
+
+    act(() => statusHandler({ body: JSON.stringify({
+      type: 'COMMAND_RESULT', robotId: 'robot-01', commandId: 'cmd-stop-failed',
+      gait: 'STOP', status: 'FAILED', reason: 'ARDUINO_NOT_READY',
+    }) }));
+
+    expect(screen.getByRole('status').textContent).toContain('ARDUINO_NOT_READY');
+    expect(stopListener).not.toHaveBeenCalled();
+    window.removeEventListener('ares:stop-robot-control', stopListener);
+  });
+
+  it('사람 탐지는 fresh 순서만 표시하고 30초 후 제거한다', async () => {
+    vi.useFakeTimers();
+    const now = Date.now();
+    vi.setSystemTime(now);
+    renderMonitoring({ robotId: 'robot-01', measuredAt: now, receivedAt: now });
+    await act(async () => Promise.resolve());
+    const alertHandler = stomp.subscriptions.get('/topic/alert/robot-01');
+
+    act(() => alertHandler({ body: JSON.stringify({
+      robotId: 'robot-01', timestamp: now - 31_000, detectionConfidence: 0.99,
+    }) }));
+    expect(screen.queryByText(/사람 탐지/)).toBeNull();
+
+    act(() => alertHandler({ body: JSON.stringify({
+      robotId: 'robot-01', timestamp: now, detectionConfidence: 0.91,
+    }) }));
+    expect(screen.getByText(/사람 탐지/)).toBeTruthy();
+    act(() => alertHandler({ body: JSON.stringify({
+      robotId: 'robot-01', timestamp: now - 1, detectionConfidence: 0.1,
+    }) }));
+    expect(screen.getByText(/91.0%/)).toBeTruthy();
+
+    await act(async () => vi.advanceTimersByTimeAsync(30_000));
+    expect(screen.queryByText(/사람 탐지/)).toBeNull();
+  });
+
   it('120ms 보행 전환을 기다리고 20초 안에 APPLIED가 없으면 timeout을 표시한다', async () => {
+    const stopListener = vi.fn();
+    window.addEventListener('ares:stop-robot-control', stopListener);
     renderMonitoring({
       robotId: 'robot-01', measuredAt: Date.now(), receivedAt: Date.now(),
     });
@@ -118,5 +236,275 @@ describe('관제 센서 신선도와 로봇 명령 결과', () => {
 
     await act(async () => vi.advanceTimersByTimeAsync(10_000));
     expect(screen.getByRole('status').textContent).toContain('시간 내 도착하지 않았습니다');
+    expect(stopListener).toHaveBeenCalledTimes(1);
+    window.removeEventListener('ares:stop-robot-control', stopListener);
+  });
+
+  it('STOP APPLIED가 STOMP와 HTTP 어느 순서로 와도 같은 commandId는 terminal에서 역행하지 않는다', async () => {
+    renderMonitoring({ robotId: 'robot-01', measuredAt: Date.now(), receivedAt: Date.now() });
+    await reportRobotReady();
+    const statusHandler = stomp.subscriptions.get('/topic/status/robot-01');
+
+    act(() => statusHandler({ body: JSON.stringify({
+      type: 'COMMAND_RESULT', robotId: 'robot-01', commandId: 'cmd-stop-race',
+      status: 'APPLIED',
+    }) }));
+    expect(screen.getByRole('status').textContent).toContain('적용');
+    fireEvent.click(screen.getByTestId('stop-http-success'));
+    fireEvent.click(screen.getByTestId('late-pending'));
+    expect(screen.getByRole('status').textContent).toContain('HTTP APPLIED');
+
+    fireEvent.click(screen.getByTestId('stop-http-success'));
+    act(() => statusHandler({ body: JSON.stringify({
+      type: 'COMMAND_RESULT', robotId: 'robot-01', commandId: 'cmd-stop-race',
+      status: 'RECEIVED',
+    }) }));
+    expect(screen.getByRole('status').textContent).toContain('HTTP APPLIED');
+  });
+
+  it('이전 command 상태가 있어도 새 이동 pending을 선점해 HTTP 전 APPLIED를 보존한다', async () => {
+    renderMonitoring({ robotId: 'robot-01', measuredAt: Date.now(), receivedAt: Date.now() });
+    await reportRobotReady();
+    const statusHandler = stomp.subscriptions.get('/topic/status/robot-01');
+    act(() => statusHandler({ body: JSON.stringify({
+      type: 'COMMAND_RESULT', robotId: 'robot-01', commandId: 'cmd-old', status: 'RECEIVED',
+    }) }));
+    expect(screen.getByRole('status').textContent).toContain('수신');
+
+    fireEvent.click(screen.getByTestId('new-move-pending'));
+    expect(screen.getByRole('status').textContent).toContain('new move pending');
+    act(() => statusHandler({ body: JSON.stringify({
+      type: 'COMMAND_RESULT', robotId: 'robot-01', commandId: 'cmd-new-move', status: 'APPLIED',
+    }) }));
+    expect(screen.getByRole('status').textContent).toContain('적용');
+
+    // Resolving the HTTP request emits no second pending status. Even a delayed duplicate
+    // pending for the same id cannot regress the terminal state.
+    act(() => statusHandler({ body: JSON.stringify({
+      type: 'COMMAND_RESULT', robotId: 'robot-01', commandId: 'cmd-new-move', status: 'RECEIVED',
+    }) }));
+    expect(screen.getByRole('status').textContent).toContain('적용');
+  });
+
+  it('영상 수신만으로 YOLO 추론 활성 상태라고 단정하지 않는다', async () => {
+    renderMonitoring({
+      robotId: 'robot-01', measuredAt: Date.now(), receivedAt: Date.now(),
+    }, true);
+
+    expect(screen.getByText('분석 영상 연결 중')).toBeTruthy();
+    fireEvent.click(screen.getByTestId('mjpeg-frame'));
+    expect(screen.getByText('Jetson Nano 분석 영상 연결됨')).toBeTruthy();
+    expect(screen.queryByText(/YOLOv8/)).toBeNull();
+  });
+
+  it('ACTIVE 자세를 표시하고 다음 payload의 누락과 FAULT를 즉시 반영한다', async () => {
+    renderMonitoring({
+      robotId: 'robot-01', measuredAt: Date.now(), receivedAt: Date.now(),
+      posture: {
+        roll: 1.25, pitch: -2.5, state: 'ACTIVE', sampleAgeMs: 4,
+        sequence: 10, sampleRateHz: 100, consecutiveFailures: 0,
+        compensationEnabled: true, compensationState: 'ACTIVE',
+        compensationScale: 0.75, appliedRoll: 1.0, appliedPitch: -0.5,
+      },
+    });
+    await waitFor(() => expect(statusValue('자세 보정').textContent).toBe('활성'));
+    await reportRobotReady();
+    expect(statusValue('IMU').textContent).toBe('정상');
+    expect(screen.getByText('1.3°')).toBeTruthy();
+    expect(screen.getByText('-2.5°')).toBeTruthy();
+    expect(screen.getByText('1.0°')).toBeTruthy();
+    expect(screen.getByText('-0.5°')).toBeTruthy();
+    expect(screen.getByTestId('robot-control').disabled).toBe(false);
+
+    const sensorHandler = stomp.subscriptions.get('/topic/sensors/robot-01');
+    act(() => sensorHandler({ body: JSON.stringify({
+      robotId: 'robot-01', timestamp: Date.now(), measuredAt: Date.now(),
+    }) }));
+    expect(statusValue('자세 보정').textContent).toBe('정보 없음');
+
+    act(() => sensorHandler({ body: JSON.stringify({
+      robotId: 'robot-01', timestamp: Date.now() + 1, measuredAt: Date.now(),
+      posture: { roll: 0, pitch: 0, state: 'FAULT', sampleAgeMs: 0,
+        sequence: 11, sampleRateHz: 100, consecutiveFailures: 3,
+        compensationEnabled: true, compensationState: 'INVALID',
+        compensationScale: 0, appliedRoll: 0, appliedPitch: 0 },
+    }) }));
+    expect(statusValue('자세 보정').textContent).toBe('오류');
+    expect(statusValue('IMU').textContent).toBe('고장');
+    // IMU 장애는 진단 상태이며 긴급 STOP/수동 제어 UI를 막지 않는다.
+    expect(screen.getByTestId('robot-control').disabled).toBe(false);
+  });
+
+  it('일반 센서가 신선해도 IMU 샘플 시각이 오래되었으면 지연으로 표시한다', async () => {
+    renderMonitoring({
+      robotId: 'robot-01', measuredAt: Date.now(), receivedAt: Date.now(),
+      posture: { roll: 0, pitch: 0, state: 'ACTIVE', sampleAgeMs: 10_000,
+        sequence: 12, sampleRateHz: 100, consecutiveFailures: 0,
+        compensationEnabled: true, compensationState: 'STALE',
+        compensationScale: 0, appliedRoll: 0, appliedPitch: 0 },
+    });
+
+    await waitFor(() => expect(statusValue('IMU').textContent).toBe('지연'));
+    await reportRobotReady();
+    expect(statusValue('자세 보정').textContent).toBe('지연');
+    expect(screen.getByTestId('robot-control').disabled).toBe(false);
+  });
+
+  it('로봇을 바꾸면 이전 로봇의 ACTIVE 자세를 즉시 제거한다', async () => {
+    const view = renderMonitoring({
+      robotId: 'robot-01', measuredAt: Date.now(), receivedAt: Date.now(),
+      posture: { roll: 1, pitch: 2, state: 'ACTIVE', sampleAgeMs: 0,
+        sequence: 1, sampleRateHz: 100, consecutiveFailures: 0,
+        compensationEnabled: true, compensationState: 'ACTIVE',
+        compensationScale: 1, appliedRoll: 1, appliedPitch: 1 },
+    });
+    await waitFor(() => expect(statusValue('자세 보정').textContent).toBe('활성'));
+
+    fetch.mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ robotId: 'robot-02', measuredAt: Date.now() }),
+    });
+    view.rerender(<Monitoring {...monitoringProps(false, 'robot-02')} />);
+
+    await waitFor(() => expect(statusValue('자세 보정').textContent).toBe('정보 없음'));
+  });
+
+  it('역순 센서와 로봇 변경 시 이전 로봇 상태를 재사용하지 않는다', async () => {
+    const initialMeasuredAt = Date.now();
+    const view = renderMonitoring({
+      robotId: 'robot-01', measuredAt: initialMeasuredAt,
+      temperature: 31, receivedAt: initialMeasuredAt,
+    });
+    await waitFor(() => expect(screen.getByText('31.0°C')).toBeTruthy());
+    const sensorHandler = stomp.subscriptions.get('/topic/sensors/robot-01');
+    const statusHandler = stomp.subscriptions.get('/topic/status/robot-01');
+    act(() => statusHandler({ body: JSON.stringify({
+      type: 'ROBOT_STATUS', robotId: 'robot-01', status: 'ONLINE', hardwareReady: true,
+    }) }));
+    expect(screen.getByText('준비됨')).toBeTruthy();
+
+    act(() => sensorHandler({ body: JSON.stringify({
+      robotId: 'robot-01', measuredAt: initialMeasuredAt - 1, temperature: 99,
+    }) }));
+    expect(screen.getByText('31.0°C')).toBeTruthy();
+    expect(screen.queryByText('99.0°C')).toBeNull();
+
+    fetch.mockResolvedValue({
+      ok: true, status: 200,
+      json: async () => ({ robotId: 'robot-02', measuredAt: Date.now() + 1 }),
+    });
+    view.rerender(<Monitoring {...monitoringProps(false, 'robot-02')} />);
+    await waitFor(() => expect(screen.queryByText('준비됨')).toBeNull());
+    expect(statusValue('모터').textContent).toBe('정보 없음');
+  });
+
+  it('신선한 위치를 관제 시작점 기준 경로로 누적하고 zone 변경 즉시 화면 경로를 비운다', async () => {
+    const now = Date.now();
+    const view = renderMonitoring({
+      robotId: 'robot-01', measuredAt: now, receivedAt: now,
+      position: { posX: 4, posY: -2, heading: 0 },
+    });
+    await waitFor(() => expect(screen.getAllByText('0.00 m')).toHaveLength(2));
+
+    const sensorHandler = stomp.subscriptions.get('/topic/sensors/robot-01');
+    act(() => sensorHandler({ body: JSON.stringify({
+      robotId: 'robot-01', measuredAt: now + 1,
+      position: { posX: 4.1, posY: -1.9, heading: 90 },
+    }) }));
+    await waitFor(() => expect(screen.getAllByText('0.10 m')).toHaveLength(2));
+
+    view.rerender(<Monitoring
+      {...monitoringProps()}
+      selection={{ missionId: 1, zoneId: 3, robotId: 'robot-01' }}
+    />);
+    expect(screen.getByText('신선한 위치 데이터를 기다리는 중입니다.')).toBeTruthy();
+    expect(screen.queryByTestId('dead-reckoning-current')).toBeNull();
+  });
+
+  it('robot 전환 후 늦게 끝난 이전 REST sensor 응답을 무시한다', async () => {
+    let resolveOldSensor;
+    vi.stubGlobal('fetch', vi.fn((url) => {
+      const requestUrl = String(url);
+      if (requestUrl.includes('/robots/')) {
+        const robotId = requestUrl.includes('robot-02') ? 'robot-02' : 'robot-01';
+        return Promise.resolve({
+          ok: true, status: 200,
+          json: async () => ({ type: 'ROBOT_STATUS', robotId,
+            status: 'ONLINE', hardwareReady: true }),
+        });
+      }
+      if (requestUrl.includes('/latest/robot-01')) {
+        return new Promise((resolve) => { resolveOldSensor = resolve; });
+      }
+      return Promise.resolve({
+        ok: true, status: 200,
+        json: async () => ({ robotId: 'robot-02', measuredAt: Date.now(),
+          temperature: 22, position: { posX: 8, posY: 8, heading: 0 } }),
+      });
+    }));
+
+    const view = render(<Monitoring {...monitoringProps(false, 'robot-01')} />);
+    await waitFor(() => expect(resolveOldSensor).toBeTypeOf('function'));
+    view.rerender(<Monitoring {...monitoringProps(false, 'robot-02')} />);
+    await waitFor(() => expect(screen.getByText('22.0°C')).toBeTruthy());
+
+    await act(async () => resolveOldSensor({
+      ok: true, status: 200,
+      json: async () => ({ robotId: 'robot-01', measuredAt: Date.now() + 1,
+        temperature: 99, position: { posX: 99, posY: 99, heading: 0 } }),
+    }));
+    expect(screen.queryByText('99.0°C')).toBeNull();
+    expect(screen.getByText('22.0°C')).toBeTruthy();
+  });
+
+  it('robot 전환 후 늦게 끝난 이전 REST status 응답을 무시한다', async () => {
+    let resolveOldStatus;
+    vi.stubGlobal('fetch', vi.fn((url) => {
+      const requestUrl = String(url);
+      if (requestUrl.includes('/robots/robot-01/status')) {
+        return new Promise((resolve) => { resolveOldStatus = resolve; });
+      }
+      if (requestUrl.includes('/robots/robot-02/status')) {
+        return Promise.resolve({
+          ok: true, status: 200,
+          json: async () => ({ type: 'ROBOT_STATUS', robotId: 'robot-02',
+            status: 'ONLINE', hardwareReady: true }),
+        });
+      }
+      const robotId = requestUrl.includes('robot-02') ? 'robot-02' : 'robot-01';
+      return Promise.resolve({
+        ok: true, status: 200,
+        json: async () => ({ robotId, measuredAt: Date.now() }),
+      });
+    }));
+
+    const view = render(<Monitoring {...monitoringProps(false, 'robot-01')} />);
+    await waitFor(() => expect(resolveOldStatus).toBeTypeOf('function'));
+    view.rerender(<Monitoring {...monitoringProps(false, 'robot-02')} />);
+    await waitFor(() => expect(statusValue('모터').textContent).toBe('준비됨'));
+
+    await act(async () => resolveOldStatus({
+      ok: true, status: 200,
+      json: async () => ({ type: 'ROBOT_STATUS', robotId: 'robot-01',
+        status: 'ERROR', hardwareReady: false, reason: 'LATE_OLD_RESPONSE' }),
+    }));
+    expect(statusValue('모터').textContent).toBe('준비됨');
+    expect(screen.queryByText('ERROR')).toBeNull();
+  });
+
+  it('IMU가 ACTIVE여도 Pi 자세 보정이 비활성이면 꺼짐으로 표시한다', async () => {
+    renderMonitoring({
+      robotId: 'robot-01', measuredAt: Date.now(), receivedAt: Date.now(),
+      posture: { roll: 0.5, pitch: -0.5, state: 'ACTIVE', sampleAgeMs: 0,
+        sequence: 3, sampleRateHz: 100, consecutiveFailures: 0,
+        compensationEnabled: false, compensationState: 'DISABLED',
+        compensationScale: 0, appliedRoll: 0, appliedPitch: 0 },
+    });
+
+    await waitFor(() => expect(statusValue('IMU').textContent).toBe('정상'));
+    await reportRobotReady();
+    expect(statusValue('자세 보정').textContent).toBe('꺼짐');
+    expect(screen.getByTestId('robot-control').disabled).toBe(false);
   });
 });
