@@ -3,6 +3,23 @@ import axios from 'axios';
 import { API_URL } from '../config';
 import { createControlSessionId, isMovementShortcut } from '../utils/control';
 
+const vectorCommand = (x, y) => {
+    const magnitude = Math.hypot(x, y);
+    if (magnitude === 0) return null;
+    return `MOVE_VECTOR:${(x / magnitude).toFixed(3)},${(y / magnitude).toFixed(3)}`;
+};
+
+const commandForKeys = (pressedKeys) => {
+    const forward = Number(pressedKeys.has('w')) - Number(pressedKeys.has('s'));
+    const left = Number(pressedKeys.has('q')) - Number(pressedKeys.has('e'));
+    if (forward !== 0 && left === 0) return forward > 0 ? 'WALK' : 'BACKWARD';
+    if (forward !== 0 || left !== 0) return vectorCommand(-forward, left);
+    if (pressedKeys.has('a') !== pressedKeys.has('d')) {
+        return pressedKeys.has('a') ? 'TURN_LEFT' : 'TURN_RIGHT';
+    }
+    return null;
+};
+
 const RobotController = ({ robotId, disabled = false, onStatus = () => {} }) => {
     const activeCommandRef = useRef(null);
     const heartbeatRef = useRef(null);
@@ -117,23 +134,26 @@ const RobotController = ({ robotId, disabled = false, onStatus = () => {} }) => 
     useEffect(() => {
         const pressedKeys = pressedKeysRef.current;
         const pointerCommands = pointersRef.current;
-        const commandByKey = { w: 'WALK', s: 'BACKWARD', a: 'TURN_LEFT', d: 'TURN_RIGHT' };
+        const commandByKey = {
+            w: 'WALK', s: 'BACKWARD', a: 'TURN_LEFT', d: 'TURN_RIGHT',
+            q: 'MOVE_VECTOR:0.000,1.000', e: 'MOVE_VECTOR:0.000,-1.000'
+        };
         const handleKeyDown = (event) => {
             if (disabled || !isMovementShortcut(event)) return;
             event.preventDefault();
             const key = event.key.toLowerCase();
             if (pressedKeys.has(key)) return;
             pressedKeys.add(key);
-            startCommand(commandByKey[key]);
+            startCommand(commandForKeys(pressedKeys) || commandByKey[key]);
         };
         const handleKeyUp = (event) => {
             if (event.ctrlKey || event.metaKey || event.altKey) return;
             const key = String(event.key || '').toLowerCase();
             if (!commandByKey[key]) return;
             pressedKeys.delete(key);
-            const remaining = Array.from(pressedKeys);
-            if (remaining.length === 0) stopCommand();
-            else startCommand(commandByKey[remaining[remaining.length - 1]]);
+            const remainingCommand = commandForKeys(pressedKeys);
+            if (remainingCommand === null) stopCommand();
+            else startCommand(remainingCommand);
         };
         const handleBlur = () => {
             pressedKeys.clear();
@@ -185,6 +205,9 @@ const RobotController = ({ robotId, disabled = false, onStatus = () => {} }) => 
                 onPointerUp={stopPointerCommand} onPointerCancel={stopPointerCommand}>W</button>
             <div className="key_row">
                 <button type="button" className="key" disabled={disabled}
+                    aria-label="좌측 평행이동" onPointerDown={(e) => startPointerCommand(e, 'MOVE_VECTOR:0.000,1.000')}
+                    onPointerUp={stopPointerCommand} onPointerCancel={stopPointerCommand}>Q</button>
+                <button type="button" className="key" disabled={disabled}
                     aria-label="좌회전" onPointerDown={(e) => startPointerCommand(e, 'TURN_LEFT')}
                     onPointerUp={stopPointerCommand} onPointerCancel={stopPointerCommand}>A</button>
                 <button type="button" className="key" disabled={disabled}
@@ -193,6 +216,9 @@ const RobotController = ({ robotId, disabled = false, onStatus = () => {} }) => 
                 <button type="button" className="key" disabled={disabled}
                     aria-label="우회전" onPointerDown={(e) => startPointerCommand(e, 'TURN_RIGHT')}
                     onPointerUp={stopPointerCommand} onPointerCancel={stopPointerCommand}>D</button>
+                <button type="button" className="key" disabled={disabled}
+                    aria-label="우측 평행이동" onPointerDown={(e) => startPointerCommand(e, 'MOVE_VECTOR:0.000,-1.000')}
+                    onPointerUp={stopPointerCommand} onPointerCancel={stopPointerCommand}>E</button>
             </div>
             <button type="button" className="emergency_stop_btn" onClick={emergencyStop}>
                 긴급 정지

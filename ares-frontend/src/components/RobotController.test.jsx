@@ -35,6 +35,20 @@ describe('로봇 조종 사용자 입력 안전성', () => {
     fireEvent.keyUp(window, { key: 'w' });
   });
 
+  it('Q/E 평행이동과 W+Q 대각선 벡터 명령을 전송한다', () => {
+    render(<RobotController robotId="robot-01" />);
+
+    fireEvent.keyDown(window, { key: 'q' });
+    fireEvent.keyDown(window, { key: 'w' });
+    fireEvent.keyUp(window, { key: 'w' });
+    fireEvent.keyUp(window, { key: 'q' });
+
+    const gaits = axios.post.mock.calls.map((call) => call[1]?.gait).filter(Boolean);
+    expect(gaits).toContain('MOVE_VECTOR:0.000,1.000');
+    expect(gaits).toContain('MOVE_VECTOR:-0.707,0.707');
+    expect(gaits.at(-1)).toBe('STOP');
+  });
+
   it('센서 연결이 끊기면 이동 입력을 차단하지만 긴급 정지는 제공한다', async () => {
     render(<RobotController robotId="robot-01" disabled />);
     fireEvent.keyDown(window, { key: 'w' });
