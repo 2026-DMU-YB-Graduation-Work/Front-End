@@ -11,10 +11,11 @@ import DeadReckoningMap from '../components/DeadReckoningMap';
 import { formatSensorNumber, getPostureDiagnostic, isSensorTimestampFresh, parseSensorTimestamp } from '../utils/sensors';
 import { parseDetectionConfidence } from '../utils/survivors';
 
-// A direction change can require 24 stand frames plus 24 gait frames. At the
-// validated 120 ms post-ACK hold and the 250 ms ACK limit this can take up to
-// 17.76 seconds, so keep UI feedback below Spring's 30-second receipt TTL while
-// allowing the full hardware transition to finish.
+// SAFE direction changes can require 55 neutral-transition frames followed by
+// the first acknowledged movement frame. With 80 ms holds and 250 ms ACK waits
+// this accounts for 18.48 s, excluding transport/scheduling overhead. Movement
+// APPLIED does not wait for a full gait cycle; STOP confirms full alignment.
+// Keep this timeout below Spring's 30-second receipt TTL and fail closed.
 const COMMAND_RESULT_TIMEOUT_MS = 20_000;
 const ALERT_FRESHNESS_MS = 30_000;
 
@@ -29,10 +30,12 @@ function mergeControlStatus(current, incoming) {
 
 function Monitoring({ isLive, startStream, stopStream, selection, resetSelection }) {
   const navigate = useNavigate();
-  const [isImgError, setIsImgError] = useState(false);
-  const [isStreamConnected, setIsStreamConnected] = useState(false);
+  const [streamState, setStreamState] = useState(null);
   const [retryId, setRetryId] = useState(0);
-  const cameraConnected = isLive && isStreamConnected;
+  const currentStream = streamState?.robotId === selection?.robotId
+    && streamState?.retryId === retryId ? streamState : null;
+  const isImgError = currentStream?.status === 'error';
+  const cameraConnected = isLive && currentStream?.status === 'connected';
 
   const [isFull, setIsFull] = useState(false);
   const [currentTime, setCurrentTime] = useState(new Date().toLocaleTimeString());
@@ -103,6 +106,7 @@ function Monitoring({ isLive, startStream, stopStream, selection, resetSelection
       robotId: receivedRobotId,
       scopeKey: expectedScopeKey,
       measuredAt: measuredAt.getTime(),
+      environmentMeasuredAt: data.environmentMeasuredAt,
       temperature: data.temperature,
       humidity: data.humidity,
       gasLevel: data.gas?.level,
@@ -136,6 +140,13 @@ function Monitoring({ isLive, startStream, stopStream, selection, resetSelection
 
   const currentMission = missions.find(m => m.id === selection.missionId || m.id === Number(selection.missionId));
   const currentZone = currentMission?.zones?.find(z => Number(z.id) === Number(selection.zoneId));
+  const dhtHasValues = Number.isFinite(sensorData.temperature) && Number.isFinite(sensorData.humidity);
+  const dhtMeasuredAt = Number.isFinite(sensorData.environmentMeasuredAt)
+    ? sensorData.environmentMeasuredAt : null;
+  const dhtAge = dhtMeasuredAt === null ? null : Date.now() - dhtMeasuredAt;
+  const dhtFresh = dhtHasValues && dhtAge !== null && dhtAge >= 0 && dhtAge <= 5000;
+  const dhtStatus = !dhtHasValues ? '측정값 없음' : dhtAge === null || dhtAge < 0
+    ? '측정 시각 미확인' : dhtFresh ? '최근 측정' : '오래된 측정';
   const sensorFresh = isSensorTimestampFresh(lastSensorAt);
   const movementReady = sensorFresh
     && sensorConnected
@@ -160,21 +171,18 @@ function Monitoring({ isLive, startStream, stopStream, selection, resetSelection
   }, [logs]);
 
   const startCamera = () => {
-    setIsImgError(false);
-    setIsStreamConnected(false);
+    setStreamState(null);
     setRetryId((current) => current + 1);
     startStream();
   };
 
   const retryCamera = () => {
-    setIsImgError(false);
-    setIsStreamConnected(false);
+    setStreamState(null);
     setRetryId((current) => current + 1);
   };
 
   const stopCamera = () => {
-    setIsStreamConnected(false);
-    setIsImgError(false);
+    setStreamState(null);
     stopStream();
   };
 
@@ -256,6 +264,14 @@ function Monitoring({ isLive, startStream, stopStream, selection, resetSelection
         }
         if (data.type === 'COMMAND_RESULT') {
           setControlStatus((current) => {
+            if (current?.emergencyStop) return current;
+            // Replacing an unfinished direction with a new direction or STOP
+            // intentionally cancels its receipt. It must not stop the new input.
+            if (data.status === 'FAILED' && data.reason === 'SUPERSEDED') {
+              if (current?.commandId !== data.commandId) return current;
+              return { type: 'info', commandId: data.commandId,
+                message: '이전 조작이 새 명령으로 교체되었습니다.' };
+            }
             if (data.status === 'FAILED') {
               if (String(data.gait || '').toUpperCase() !== 'STOP') {
                 window.dispatchEvent(new Event('ares:stop-robot-control'));
@@ -535,9 +551,9 @@ function Monitoring({ isLive, startStream, stopStream, selection, resetSelection
         <div className="top_row">
           <div className={`video_main ${isFull ? 'fullscreen' : ''}`}>
             <div className="video_info_layer">
-              <span className="rec_dot">{cameraConnected ? "REC ●" : "STANDBY ○"}</span>
+              <span className="rec_dot">{cameraConnected ? "영상 수신 ●" : "STANDBY ○"}</span>
               <span className="connection_status" style={{ color: cameraConnected ? '#48bb78' : '#ed8936' }}>
-                ● {cameraConnected ? "연결됨 (HD)" : isLive ? "연결 중..." : "연결 끊김"}
+                ● {cameraConnected ? "영상 수신 중" : isLive && isImgError ? "영상 수신 중단" : isLive ? "연결 중..." : "연결 끊김"}
               </span>
             </div>
 
@@ -550,17 +566,16 @@ function Monitoring({ isLive, startStream, stopStream, selection, resetSelection
                       active={isLive}
                       retryKey={retryId}
                       style={{ width: '100%', height: '100%', objectFit: 'contain' }} 
-                      onConnected={() => setIsStreamConnected(true)}
+                      onConnected={() => setStreamState({ robotId: selection?.robotId, retryId, status: 'connected' })}
                       onError={(error) => {
                         console.error('인증 영상 스트림 연결 실패:', error);
-                        setIsStreamConnected(false);
-                        setIsImgError(true);
+                        setStreamState({ robotId: selection?.robotId, retryId, status: 'error', message: error.message });
                       }}
                     />
                   ) : (
                     <div style={{ textAlign: 'center', color: '#a0aec0' }}>
                       <p style={{ color: '#fc8181', fontWeight: 'bold', marginBottom: '10px' }}>⚠️ 카메라 연결을 확인하세요</p>
-                      <span style={{ fontSize: '12px' }}>로봇 영상 서버 또는 접근 설정을 확인하세요.</span>
+                      <span style={{ fontSize: '12px' }}>{currentStream?.message || '로봇 영상 서버 또는 접근 설정을 확인하세요.'}</span>
                       <br/>
                       <button onClick={retryCamera} style={{ marginTop: '15px', padding: '5px 12px', cursor: 'pointer' }}>다시 시도</button>
                     </div>
@@ -576,7 +591,7 @@ function Monitoring({ isLive, startStream, stopStream, selection, resetSelection
             </div>
 
             <div className="video_bottom_layer">
-              <span className="timestamp">LIVE FEED | {currentTime}</span>
+              <span className="timestamp">관제 화면 시각 | {currentTime}</span>
               
               <div style={{ display: 'flex', gap: '15px', alignItems: 'center' }}>
                 {isLive && (
@@ -584,7 +599,7 @@ function Monitoring({ isLive, startStream, stopStream, selection, resetSelection
                      카메라 연결종료
                    </button>
                 )}
-                <button className="expand_btn" onClick={toggleFullScreen} style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
+                <button className="expand_btn" aria-label={isFull ? "전체화면 닫기" : "영상 전체화면"} aria-pressed={isFull} onClick={toggleFullScreen} style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
                   {isFull ? (
                     <> <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 14h6v6M20 10h-6V4M14 10l7-7M10 14l-7 7" /></svg></>
                   ) : (
@@ -601,15 +616,20 @@ function Monitoring({ isLive, startStream, stopStream, selection, resetSelection
             <div className="sensor_list">
               <div className="sensor_item">
                 <span>온도</span>
-                <strong>{formatSensorNumber(sensorData.temperature)}°C</strong>
+                <strong>{dhtFresh ? formatSensorNumber(sensorData.temperature) : '-'}°C</strong>
               </div>
               <div className="sensor_item">
                 <span>습도</span>
-                <strong>{formatSensorNumber(sensorData.humidity)}%</strong>
+                <strong>{dhtFresh ? formatSensorNumber(sensorData.humidity) : '-'}%</strong>
+              </div>
+              <div className="sensor_item">
+                <span>온습도 상태</span>
+                <span>{dhtStatus}</span>
               </div>
               <div className="sensor_item">
                 <span>가스 센서</span>
-                <span>{formatSensorNumber(sensorData.gasLevel)} {sensorData.gasUnit || 'raw'}</span>
+                <span>{formatSensorNumber(sensorData.gasLevel)} {sensorData.gasUnit || '(단위 미확인)'}</span>
+                {sensorData.gasUnit === 'adc' && <small>보정 전 ADC{[0, 1023].includes(sensorData.gasLevel) ? ' · 측정 범위 끝값' : ''}</small>}
               </div>
               <div className="sensor_item">
                 <span>전방 거리</span>
@@ -656,6 +676,13 @@ function Monitoring({ isLive, startStream, stopStream, selection, resetSelection
                     ? 'text_green' : 'text_red'}>{postureDiagnostic.compensationLabel}</strong>
                 </div>
               </div>
+              {robotStatus?.reason && (
+                <p className="control_status error">
+                  로봇 상태: {robotStatus.reason === 'SAFETY_STOP_REQUIRED'
+                    ? '안전 정지 확인이 필요합니다. 긴급 정지를 다시 요청하세요.'
+                    : robotStatus.reason}
+                </p>
+              )}
               {sensorConnectionError && (
                 <p style={{ color: '#fc8181', fontSize: '11px', marginTop: '8px' }}>
                   {sensorConnectionError}
@@ -685,7 +712,7 @@ function Monitoring({ isLive, startStream, stopStream, selection, resetSelection
         />
 
         <div className="bottom_row">
-          <div className="card">
+          <div className={`card robot_control_card ${isFull ? 'fullscreen_control' : ''}`}>
             <p className="section_label">Robot control</p>
             <h4>로봇 조종</h4>
             <div className="controller_box">
@@ -731,7 +758,7 @@ function Monitoring({ isLive, startStream, stopStream, selection, resetSelection
             <h4>임무 로그</h4>
             <div className="log_list">
               <div className={`log_entry ${isLive ? 'blue' : 'orange'}`}>
-                <p>{cameraConnected ? "Jetson Nano 분석 영상 연결됨" : isLive ? "분석 영상 연결 중" : "관제 연결 대기 중"}</p>
+                <p>{cameraConnected ? "Jetson Nano 분석 영상 수신 중" : isLive && isImgError ? "분석 영상 수신 중단" : isLive ? "분석 영상 연결 중" : "관제 연결 대기 중"}</p>
                 <span>{currentTime}</span>
               </div>
             </div>

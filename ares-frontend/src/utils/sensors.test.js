@@ -59,6 +59,32 @@ describe('센서 데이터 표시 안전성', () => {
     expect(enabled.compensationActive).toBe(true);
   });
 
+  it('IMU와 Pi 자세 보정이 비활성이면 둘 다 꺼짐으로 표시한다', () => {
+    const now = Date.now();
+    const diagnostic = getPostureDiagnostic({
+      state: 'DISABLED', sampleAgeMs: 0,
+      compensationEnabled: false, compensationState: 'DISABLED',
+    }, now, now);
+
+    expect(diagnostic.fresh).toBe(true);
+    expect(diagnostic.imuLabel).toBe('꺼짐');
+    expect(diagnostic.compensationLabel).toBe('꺼짐');
+    expect(diagnostic.compensationActive).toBe(false);
+  });
+
+  it('오래된 IMU 비활 telemetry도 지연이 아닌 의도적 꺼짐으로 표시한다', () => {
+    const now = Date.now();
+    const diagnostic = getPostureDiagnostic({
+      state: 'DISABLED', sampleAgeMs: 300_000,
+      compensationEnabled: false, compensationState: 'DISABLED',
+    }, now, now);
+
+    expect(diagnostic.fresh).toBe(false);
+    expect(diagnostic.stateLabel).toBe('꺼짐');
+    expect(diagnostic.imuLabel).toBe('꺼짐');
+    expect(diagnostic.compensationLabel).toBe('꺼짐');
+  });
+
   it('구형 posture payload는 IMU만 표시하고 보정 상태를 추론하지 않는다', () => {
     const now = Date.now();
     const diagnostic = getPostureDiagnostic(

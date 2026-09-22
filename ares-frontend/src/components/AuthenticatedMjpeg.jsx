@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { API_URL } from '../config';
 import { createJpegAccumulator } from '../utils/mjpeg';
 
-const FIRST_FRAME_TIMEOUT_MS = 5000;
+const FRAME_TIMEOUT_MS = 5000;
 
 export default function AuthenticatedMjpeg({
   robotId,
@@ -14,7 +14,7 @@ export default function AuthenticatedMjpeg({
   onConnected,
   onError,
 }) {
-  const [frame, setFrame] = useState({ robotId: '', retryKey: null, url: '' });
+  const [frame, setFrame] = useState({ robotId, retryKey, active, url: '' });
   const currentUrlRef = useRef('');
   const callbacksRef = useRef({ onConnected, onError });
   const streamGenerationRef = useRef(0);
@@ -32,23 +32,35 @@ export default function AuthenticatedMjpeg({
 
     const controller = new AbortController();
     let connected = false;
-    let firstFrameTimedOut = false;
-    const firstFrameTimer = window.setTimeout(() => {
-      firstFrameTimedOut = true;
+    let frameTimer;
+    const failStream = (error) => {
+      if (controller.signal.aborted || streamGenerationRef.current !== generation) return;
+      window.clearTimeout(frameTimer);
       controller.abort();
-      callbacksRef.current.onError?.(new Error('첫 영상 프레임을 시간 내 수신하지 못했습니다.'));
-    }, FIRST_FRAME_TIMEOUT_MS);
+      const staleUrl = currentUrlRef.current;
+      currentUrlRef.current = '';
+      if (staleUrl) URL.revokeObjectURL(staleUrl);
+      setFrame({ robotId, retryKey, active, url: '' });
+      callbacksRef.current.onError?.(error);
+    };
+    const armFrameTimer = () => {
+      window.clearTimeout(frameTimer);
+      frameTimer = window.setTimeout(() => failStream(new Error(connected
+        ? '영상 지연: 5초 동안 새 영상 프레임을 수신하지 못했습니다.'
+        : '첫 영상 프레임을 시간 내 수신하지 못했습니다.')), FRAME_TIMEOUT_MS);
+    };
+    armFrameTimer();
 
     const replaceFrame = (jpeg) => {
       if (controller.signal.aborted || streamGenerationRef.current !== generation) return;
       const nextUrl = URL.createObjectURL(new Blob([jpeg], { type: 'image/jpeg' }));
       const previousUrl = currentUrlRef.current;
       currentUrlRef.current = nextUrl;
-      setFrame({ robotId, retryKey, url: nextUrl });
+      setFrame({ robotId, retryKey, active, url: nextUrl });
       if (previousUrl) URL.revokeObjectURL(previousUrl);
+      armFrameTimer();
       if (!connected) {
         connected = true;
-        window.clearTimeout(firstFrameTimer);
         callbacksRef.current.onConnected?.();
       }
     };
@@ -75,12 +87,10 @@ export default function AuthenticatedMjpeg({
       if (!controller.signal.aborted) throw new Error('영상 스트림이 종료되었습니다.');
     };
 
-    readStream().catch((error) => {
-      if (!firstFrameTimedOut && error.name !== 'AbortError') callbacksRef.current.onError?.(error);
-    }).finally(() => window.clearTimeout(firstFrameTimer));
+    readStream().catch(failStream).finally(() => window.clearTimeout(frameTimer));
 
     return () => {
-      window.clearTimeout(firstFrameTimer);
+      window.clearTimeout(frameTimer);
       controller.abort();
       if (streamGenerationRef.current === generation) streamGenerationRef.current += 1;
     };
@@ -90,8 +100,12 @@ export default function AuthenticatedMjpeg({
     if (currentUrlRef.current) URL.revokeObjectURL(currentUrlRef.current);
   }, []);
 
-  const frameUrl = active && frame.robotId === robotId && frame.retryKey === retryKey
-    ? frame.url : '';
-  if (!frameUrl) return null;
-  return <img src={frameUrl} className={className} style={style} alt={alt} />;
+  // Reset before rendering when a stream is stopped/restarted or its identity
+  // changes. A revoked URL from an earlier activation must never reappear.
+  if (frame.robotId !== robotId || frame.retryKey !== retryKey || frame.active !== active) {
+    setFrame({ robotId, retryKey, active, url: '' });
+    return null;
+  }
+  if (!active || !frame.url) return null;
+  return <img src={frame.url} className={className} style={style} alt={alt} />;
 }

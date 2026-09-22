@@ -35,18 +35,73 @@ describe('로봇 조종 사용자 입력 안전성', () => {
     fireEvent.keyUp(window, { key: 'w' });
   });
 
-  it('Q/E 평행이동과 W+Q 대각선 벡터 명령을 전송한다', () => {
+  it.each([
+    ['w', '전진', 'WALK'], ['s', '후진', 'BACKWARD'],
+    ['a', '좌회전', 'TURN_LEFT'], ['d', '우회전', 'TURN_RIGHT'],
+    ['q', '좌측 평행이동', 'MOVE_VECTOR:0.000,-1.000'],
+    ['e', '우측 평행이동', 'MOVE_VECTOR:0.000,1.000'],
+  ])('%s 키와 %s 버튼은 동일한 카메라 기준 명령을 전송한다', (key, label, expected) => {
     render(<RobotController robotId="robot-01" />);
+    fireEvent.keyDown(window, { key });
+    expect(axios.post.mock.calls.at(-1)[1].gait).toBe(expected);
+    fireEvent.keyUp(window, { key });
+    expect(axios.post.mock.calls.at(-1)[1].gait).toBe('STOP');
+    const button = screen.getByRole('button', { name: label });
+    fireEvent.pointerDown(button, { pointerId: 1 });
+    expect(axios.post.mock.calls.at(-1)[1].gait).toBe(expected);
+    fireEvent.pointerUp(button, { pointerId: 1 });
+    expect(axios.post.mock.calls.at(-1)[1].gait).toBe('STOP');
+  });
 
-    fireEvent.keyDown(window, { key: 'q' });
-    fireEvent.keyDown(window, { key: 'w' });
+  it.each([
+    ['w', 'q', 'MOVE_VECTOR:-0.707,-0.707', 'MOVE_VECTOR:0.000,-1.000'],
+    ['w', 'e', 'MOVE_VECTOR:-0.707,0.707', 'MOVE_VECTOR:0.000,1.000'],
+    ['s', 'q', 'MOVE_VECTOR:0.707,-0.707', 'MOVE_VECTOR:0.000,-1.000'],
+    ['s', 'e', 'MOVE_VECTOR:0.707,0.707', 'MOVE_VECTOR:0.000,1.000'],
+  ])('%s+%s 대각선은 카메라 기준 전후·좌우 부호를 유지한다', (longitudinal, lateral, diagonal, strafe) => {
+    render(<RobotController robotId="robot-01" />);
+    fireEvent.keyDown(window, { key: longitudinal });
+    fireEvent.keyDown(window, { key: lateral });
+    expect(axios.post.mock.calls.at(-1)[1].gait).toBe(diagonal);
+    fireEvent.keyUp(window, { key: longitudinal });
+    expect(axios.post.mock.calls.at(-1)[1].gait).toBe(strafe);
+    fireEvent.keyUp(window, { key: lateral });
+    expect(axios.post.mock.calls.at(-1)[1].gait).toBe('STOP');
+  });
+
+  it.each([['w', 's'], ['q', 'e'], ['a', 'd']])(
+    '반대 방향 %s+%s를 함께 누르면 정지하고 하나를 떼면 남은 방향으로 움직인다',
+    (first, opposite) => {
+      render(<RobotController robotId="robot-01" />);
+      fireEvent.keyDown(window, { key: first });
+      const initialGait = axios.post.mock.calls.at(-1)[1].gait;
+      fireEvent.keyDown(window, { key: opposite });
+      expect(axios.post.mock.calls.at(-1)[1].gait).toBe('STOP');
+      fireEvent.keyUp(window, { key: opposite });
+      expect(axios.post.mock.calls.at(-1)[1].gait).toBe(initialGait);
+      fireEvent.keyUp(window, { key: first });
+    }
+  );
+
+  it.each(['ctrlKey', 'metaKey', 'altKey'])(
+    '이동 중 %s가 눌려도 이동키를 떼면 heartbeat를 중단한다', async (modifier) => {
+      vi.useFakeTimers();
+      render(<RobotController robotId="robot-01" />);
+      fireEvent.keyDown(window, { key: 'w' });
+      fireEvent.keyUp(window, { key: 'w', [modifier]: true });
+      expect(axios.post.mock.calls.at(-1)[1].gait).toBe('STOP');
+      const count = axios.post.mock.calls.length;
+      await act(async () => vi.advanceTimersByTimeAsync(1100));
+      expect(axios.post).toHaveBeenCalledTimes(count);
+    }
+  );
+
+  it('조종에 쓰지 않은 키를 떼어도 포인터 이동을 중단하지 않는다', () => {
+    render(<RobotController robotId="robot-01" />);
+    fireEvent.pointerDown(screen.getByRole('button', { name: '전진' }), { pointerId: 1 });
     fireEvent.keyUp(window, { key: 'w' });
-    fireEvent.keyUp(window, { key: 'q' });
-
-    const gaits = axios.post.mock.calls.map((call) => call[1]?.gait).filter(Boolean);
-    expect(gaits).toContain('MOVE_VECTOR:0.000,1.000');
-    expect(gaits).toContain('MOVE_VECTOR:-0.707,0.707');
-    expect(gaits.at(-1)).toBe('STOP');
+    expect(axios.post).toHaveBeenCalledTimes(1);
+    expect(axios.post.mock.calls[0][1].gait).toBe('WALK');
   });
 
   it('센서 연결이 끊기면 이동 입력을 차단하지만 긴급 정지는 제공한다', async () => {
@@ -186,6 +241,21 @@ describe('로봇 조종 사용자 입력 안전성', () => {
     ).toBe(true));
   });
 
+  it.each([
+    [504, { result: 'TIMEOUT' }, '응답이 도착하지 않아'],
+    [503, { result: 'FAILED' }, '적용하지 못해'],
+    [409, { error: 'Robot is not recently ready or is safety-locked' }, '모터 준비'],
+    [409, { error: 'Safety STOP is pending or must be retried; only STOP is allowed' }, '긴급 정지를 다시'],
+  ])('제어 오류 %s의 실제 원인을 안내한다', async (status, data, message) => {
+    const onStatus = vi.fn();
+    axios.post.mockRejectedValueOnce({ response: { status, data } });
+    render(<RobotController robotId="robot-01" onStatus={onStatus} />);
+    fireEvent.click(screen.getByRole('button', { name: '긴급 정지' }));
+    await waitFor(() => expect(onStatus).toHaveBeenCalledWith(expect.objectContaining({
+      type: 'error', message: expect.stringContaining(message),
+    })));
+  });
+
   it('로봇 식별자를 URL 경로에 안전하게 인코딩한다', async () => {
     render(<RobotController robotId="robot/field #1" />);
     fireEvent.click(screen.getByRole('button', { name: '긴급 정지' }));
@@ -230,6 +300,25 @@ describe('로봇 조종 사용자 입력 안전성', () => {
     expect(axios.post.mock.calls).toHaveLength(callsAfterBlur);
   });
 
+  it('페이지가 숨겨지면 STOP하고 다시 보여도 입력 없이 재개하지 않는다', async () => {
+    vi.useFakeTimers();
+    render(<RobotController robotId="robot-01" />);
+    fireEvent.keyDown(window, { key: 'w' });
+    const hidden = vi.spyOn(document, 'hidden', 'get');
+    try {
+      hidden.mockReturnValue(true);
+      fireEvent(document, new Event('visibilitychange'));
+      expect(axios.post.mock.calls.at(-1)[1].gait).toBe('STOP');
+      const count = axios.post.mock.calls.length;
+      hidden.mockReturnValue(false);
+      fireEvent(document, new Event('visibilitychange'));
+      await act(async () => vi.advanceTimersByTimeAsync(1100));
+      expect(axios.post).toHaveBeenCalledTimes(count);
+    } finally {
+      hidden.mockRestore();
+    }
+  });
+
   it('조종 중 컴포넌트가 해제되면 기존 토큰으로 STOP한다', async () => {
     const { unmount } = render(<RobotController robotId="robot-01" />);
     fireEvent.keyDown(window, { key: 'a' });
@@ -245,4 +334,63 @@ describe('로봇 조종 사용자 입력 안전성', () => {
       })
     );
   });
+  it('긴급 정지 대기 중 반복 클릭, WASD, safety 이벤트로 추가 명령을 보내지 않는다', async () => {
+    vi.useFakeTimers();
+    let resolveStop;
+    const onStatus = vi.fn();
+    axios.post.mockReturnValueOnce(new Promise(resolve => { resolveStop = resolve; }));
+    const view = render(<RobotController robotId="robot-01" onStatus={onStatus} />);
+    fireEvent.click(screen.getByRole('button', { name: '긴급 정지' }));
+    expect(onStatus).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'stopping', emergencyStop: true }));
+    expect(screen.getByRole('button', { name: '착지·정렬 중…' }).disabled).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: '착지·정렬 중…' }));
+    fireEvent.keyDown(window, { key: 'w' });
+    fireEvent.pointerDown(screen.getByRole('button', { name: '전진' }), { pointerId: 2 });
+    act(() => window.dispatchEvent(new Event('ares:stop-robot-control')));
+    fireEvent.blur(window);
+    view.rerender(<RobotController robotId="robot-01" disabled onStatus={onStatus} />);
+    await act(async () => vi.advanceTimersByTimeAsync(21000));
+    expect(axios.post).toHaveBeenCalledTimes(1);
+    await act(async () => resolveStop({ data: { commandId: 'confirmed-stop', result: 'APPLIED' } }));
+    view.rerender(<RobotController robotId="robot-01" onStatus={onStatus} />);
+    fireEvent.keyDown(window, { key: 'w', repeat: true });
+    await act(async () => vi.advanceTimersByTimeAsync(600));
+    expect(axios.post).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('button', { name: '전진' }).disabled).toBe(false);
+  });
+
+  it('긴급 정지 실패 후 이동을 잠그고 명시적 정지 재시도 성공으로만 해제한다', async () => {
+    axios.post.mockRejectedValueOnce(new Error('timeout'));
+    render(<RobotController robotId="robot-01" />);
+    fireEvent.click(screen.getByRole('button', { name: '긴급 정지' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: '긴급 정지 재시도' })).toBeTruthy());
+    fireEvent.keyDown(window, { key: 'w' });
+    expect(axios.post).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('button', { name: '전진' }).disabled).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: '긴급 정지 재시도' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: '전진' }).disabled).toBe(false));
+    expect(axios.post).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([true, false])('로봇 변경 또는 unmount 후 이전 STOP 응답은 현재 상태를 바꾸지 않는다 (%s)', async (changeRobot) => {
+    let resolveOld, resolveNew;
+    const onStatus = vi.fn();
+    axios.post.mockReturnValueOnce(new Promise(resolve => { resolveOld = resolve; }));
+    const view = render(<RobotController robotId="robot-01" onStatus={onStatus} />);
+    fireEvent.click(screen.getByRole('button', { name: '긴급 정지' }));
+    if (changeRobot) {
+      view.rerender(<RobotController robotId="robot-02" onStatus={onStatus} />);
+      axios.post.mockReturnValueOnce(new Promise(resolve => { resolveNew = resolve; }));
+      fireEvent.click(screen.getByRole('button', { name: '긴급 정지' }));
+    } else view.unmount();
+    onStatus.mockClear();
+    await act(async () => resolveOld({ data: { commandId: 'old-stop' } }));
+    expect(onStatus).not.toHaveBeenCalled();
+    if (changeRobot) {
+      expect(screen.getByRole('button', { name: '전진' }).disabled).toBe(true);
+      await act(async () => resolveNew({ data: { commandId: 'new-stop' } }));
+      expect(onStatus).toHaveBeenCalledWith(expect.objectContaining({ type: 'success', commandId: 'new-stop' }));
+    }
+  });
+
 });

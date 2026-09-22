@@ -11,7 +11,7 @@
 
 .status_content {
   display: grid;
-  grid-template-columns: 1.5fr 1fr;
+  grid-template-columns: minmax(0, 1fr);
   gap: 24px;
 }
 
@@ -54,6 +54,7 @@
   border: 1px solid #e2e8f0;
   display: flex;
   flex-direction: column;
+  min-width: 0;
 }
 
 .victim_scroll {
@@ -70,3 +71,10 @@
 
 .count_badge { background: #f1f5f9; color: #475569; padding: 4px 10px; border-radius: 12px; font-size: 12px; font-weight: bold; }
 
+.detection_load_status { color: #64748b; font-size: 12px; }
+.detection_load_status [role="alert"] { color: #b45309; }
+
+@media (max-width: 700px) {
+  .status_container { padding: 16px; }
+  .status_container .list_section { padding: 16px; }
+}

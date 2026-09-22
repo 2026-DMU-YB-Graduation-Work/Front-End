@@ -66,7 +66,8 @@ export function getPostureDiagnostic(posture, sensorMeasuredAt, nowMs = Date.now
   const fresh = ageMs >= -5000 && ageMs < POSTURE_FRESHNESS_MS && state !== 'STALE';
 
   let imuLabel = '정보 없음';
-  if (!fresh) imuLabel = '지연';
+  if (state === 'DISABLED') imuLabel = '꺼짐';
+  else if (!fresh) imuLabel = '지연';
   else if (state === 'FAULT' || state === 'INVALID') imuLabel = '고장';
   else if (state === 'CALIBRATING') imuLabel = '보정 중';
   else if (state) imuLabel = '정상';
@@ -80,7 +81,9 @@ export function getPostureDiagnostic(posture, sensorMeasuredAt, nowMs = Date.now
 
   return {
     state,
-    stateLabel: fresh ? (POSTURE_LABELS[state] || '정보 없음') : '지연',
+    stateLabel: state === 'DISABLED'
+      ? '꺼짐'
+      : fresh ? (POSTURE_LABELS[state] || '정보 없음') : '지연',
     imuLabel,
     compensationState,
     compensationLabel,

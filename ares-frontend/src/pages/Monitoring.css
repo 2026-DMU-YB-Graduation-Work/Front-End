@@ -260,3 +260,27 @@
   .info_item{
     margin-bottom:20px;
   }
+
+/* Keep the existing controller mounted so full-screen mode shares its STOP,
+   keyboard state and command receipt handling. */
+.robot_control_card.fullscreen_control {
+  position: fixed;
+  right: 16px;
+  top: 60px;
+  z-index: 10000;
+  width: min(330px, calc(100vw - 32px));
+  max-height: calc(100dvh - 140px);
+  overflow-y: auto;
+  box-sizing: border-box;
+}
+.fullscreen_control .robot_control_pad {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.fullscreen_control .emergency_stop_btn {
+  order: -1;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}

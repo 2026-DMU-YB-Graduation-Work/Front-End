@@ -111,4 +111,88 @@ describe('AuthenticatedMjpeg', () => {
     expect(screen.getByRole('img').getAttribute('src')).toBe('blob:robot-02');
     expect(revoke).not.toHaveBeenCalledWith('blob:robot-02');
   });
+  it('새 JPEG를 받을 때마다 대기를 갱신하고 5초 멈추면 오래된 영상을 제거한다', async () => {
+    const onError = vi.fn();
+    const onConnected = vi.fn();
+    let resolveNext;
+    const read = vi.fn(() => new Promise(resolve => { resolveNext = resolve; }));
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true, status: 200, body: { getReader: () => ({ read }) },
+    }));
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:frame');
+    render(<AuthenticatedMjpeg robotId="robot-01" onError={onError} onConnected={onConnected} />);
+    await act(async () => Promise.resolve());
+    const deliverFrame = async () => act(async () => {
+      resolveNext({ value: new Uint8Array([0xff, 0xd8, 1, 0xff, 0xd9]), done: false });
+      await Promise.resolve();
+    });
+    await deliverFrame();
+    await act(async () => vi.advanceTimersByTimeAsync(4000));
+    await deliverFrame();
+    await act(async () => vi.advanceTimersByTimeAsync(4000));
+    expect(onError).not.toHaveBeenCalled();
+    expect(screen.getByRole('img')).toBeTruthy();
+    // Network bytes that never complete a JPEG must not mask a stalled camera.
+    await act(async () => {
+      resolveNext({ value: new Uint8Array([0xff, 0xd8, 1]), done: false });
+      await Promise.resolve();
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    expect(onConnected).toHaveBeenCalledTimes(1);
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(onError.mock.calls[0][0].message).toContain('영상 지연');
+    expect(screen.queryByRole('img')).toBeNull();
+    expect(fetch.mock.calls[0][1].signal.aborted).toBe(true);
+  });
+
+  it('해제한 이전 스트림의 늦은 실패를 현재 화면에 전달하지 않는다', async () => {
+    let rejectOld;
+    const onError = vi.fn();
+    vi.stubGlobal('fetch', vi.fn()
+      .mockImplementationOnce(() => new Promise((_, reject) => { rejectOld = reject; }))
+      .mockImplementation(() => new Promise(() => {})));
+    const view = render(<AuthenticatedMjpeg robotId="robot-01" onError={onError} />);
+    view.rerender(<AuthenticatedMjpeg robotId="robot-02" onError={onError} />);
+    await act(async () => rejectOld(new Error('old stream failed')));
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it('같은 로봇 영상을 중단 후 다시 시작해도 폐기한 프레임을 재노출하지 않는다', async () => {
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:old-frame');
+    const revoke = vi.spyOn(URL, 'revokeObjectURL');
+    const read = vi.fn()
+      .mockResolvedValueOnce({ value: new Uint8Array([0xff, 0xd8, 1, 0xff, 0xd9]), done: false })
+      .mockImplementation(() => new Promise(() => {}));
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true, status: 200, body: { getReader: () => ({ read }) },
+    }));
+    const view = render(<AuthenticatedMjpeg robotId="robot-01" />);
+    await act(async () => Promise.resolve());
+    expect(screen.getByRole('img').getAttribute('src')).toBe('blob:old-frame');
+    view.rerender(<AuthenticatedMjpeg robotId="robot-01" active={false} />);
+    expect(screen.queryByRole('img')).toBeNull();
+    expect(revoke).toHaveBeenCalledWith('blob:old-frame');
+    view.rerender(<AuthenticatedMjpeg robotId="robot-01" active />);
+    await act(async () => Promise.resolve());
+    expect(screen.queryByRole('img')).toBeNull();
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('새 프레임 없이 로봇을 왕복 변경해도 원래 로봇의 폐기한 영상을 표시하지 않는다', async () => {
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:old-frame');
+    const read = vi.fn()
+      .mockResolvedValueOnce({ value: new Uint8Array([0xff, 0xd8, 1, 0xff, 0xd9]), done: false })
+      .mockImplementation(() => new Promise(() => {}));
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: true, status: 200, body: { getReader: () => ({ read }) },
+    }));
+    const view = render(<AuthenticatedMjpeg robotId="robot-01" />);
+    await act(async () => Promise.resolve());
+    expect(screen.getByRole('img')).toBeTruthy();
+    view.rerender(<AuthenticatedMjpeg robotId="robot-02" />);
+    view.rerender(<AuthenticatedMjpeg robotId="robot-01" />);
+    await act(async () => Promise.resolve());
+    expect(screen.queryByRole('img')).toBeNull();
+  });
+
 });

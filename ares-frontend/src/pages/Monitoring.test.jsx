@@ -39,6 +39,9 @@ vi.mock('../components/RobotController', () => ({
   default: ({ disabled, onStatus }) => (
     <div>
       <button type="button" data-testid="robot-control" disabled={disabled}>control</button>
+      <button type="button" data-testid="stop-http-pending" onClick={() => onStatus?.({
+        type: 'stopping', emergencyStop: true, message: '착지·정렬 중…',
+      })}>http pending</button>
       <button type="button" data-testid="stop-http-success" onClick={() => onStatus?.({
         type: 'success', commandId: 'cmd-stop-race', message: 'HTTP APPLIED',
       })}>http success</button>
@@ -103,10 +106,11 @@ describe('관제 센서 신선도와 로봇 명령 결과', () => {
       robotId: 'robot-01',
       measuredAt: Date.now() - 10_000,
       receivedAt: Date.now(),
-      temperature: 23,
+      temperature: 23, humidity: 45, environmentMeasuredAt: Date.now() - 10_000,
     });
 
-    await waitFor(() => expect(screen.getByText('23.0°C')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('오래된 측정')).toBeTruthy());
+    expect(screen.queryByText('23.0°C')).toBeNull();
     expect(screen.getByTestId('robot-control').disabled).toBe(true);
     expect(screen.getAllByText('미수신').length).toBeGreaterThan(0);
   });
@@ -168,6 +172,57 @@ describe('관제 센서 신선도와 로봇 명령 결과', () => {
     expect(screen.getByRole('status').textContent).toContain('SERVO_TIMEOUT');
     expect(stopListener).toHaveBeenCalled();
     window.removeEventListener('ares:stop-robot-control', stopListener);
+  });
+
+  it('방향 전환으로 교체된 이전 명령은 새 명령을 정지시키거나 상태를 덮지 않는다', async () => {
+    const stopListener = vi.fn();
+    window.addEventListener('ares:stop-robot-control', stopListener);
+    try {
+      renderMonitoring({ robotId: 'robot-01', measuredAt: Date.now() });
+      await waitFor(() => expect(stomp.subscriptions.has('/topic/status/robot-01')).toBe(true));
+      fireEvent.click(screen.getByTestId('new-move-pending'));
+      act(() => stomp.subscriptions.get('/topic/status/robot-01')({ body: JSON.stringify({
+        type: 'COMMAND_RESULT', robotId: 'robot-01', commandId: 'old-direction',
+        gait: 'WALK', status: 'FAILED', reason: 'SUPERSEDED',
+      }) }));
+      expect(stopListener).not.toHaveBeenCalled();
+      expect(screen.getByRole('status').textContent).toBe('new move pending');
+    } finally {
+      window.removeEventListener('ares:stop-robot-control', stopListener);
+    }
+  });
+
+  it('현재 대기 중인 명령이 교체되면 오류 대신 교체 완료를 안내한다', async () => {
+    const stopListener = vi.fn();
+    window.addEventListener('ares:stop-robot-control', stopListener);
+    try {
+      renderMonitoring({ robotId: 'robot-01', measuredAt: Date.now() });
+      await waitFor(() => expect(stomp.subscriptions.has('/topic/status/robot-01')).toBe(true));
+      fireEvent.click(screen.getByTestId('new-move-pending'));
+      act(() => stomp.subscriptions.get('/topic/status/robot-01')({ body: JSON.stringify({
+        type: 'COMMAND_RESULT', robotId: 'robot-01', commandId: 'cmd-new-move',
+        gait: 'WALK', status: 'FAILED', reason: 'SUPERSEDED',
+      }) }));
+      expect(stopListener).not.toHaveBeenCalled();
+      expect(screen.getByRole('status').textContent).toContain('새 명령으로 교체');
+      expect(screen.getByRole('status').className).toContain('info');
+    } finally {
+      window.removeEventListener('ares:stop-robot-control', stopListener);
+    }
+  });
+
+  it('모터 준비 실패 원인과 안전 정지 복구 안내를 표시한다', async () => {
+    renderMonitoring({ robotId: 'robot-01', measuredAt: Date.now() });
+    await waitFor(() => expect(stomp.subscriptions.has('/topic/status/robot-01')).toBe(true));
+    const report = (reason) => act(() => stomp.subscriptions.get('/topic/status/robot-01')({
+      body: JSON.stringify({ type: 'ROBOT_STATUS', robotId: 'robot-01',
+        status: 'ERROR', hardwareReady: false, reason }),
+    }));
+    report('Arduino 연결 대기 중');
+    expect(screen.getByText('로봇 상태: Arduino 연결 대기 중')).toBeTruthy();
+    expect(screen.getByTestId('robot-control').disabled).toBe(true);
+    report('SAFETY_STOP_REQUIRED');
+    expect(screen.getByText(/안전 정지 확인이 필요합니다.*긴급 정지를 다시 요청/)).toBeTruthy();
   });
 
   it('STOP 자체의 FAILED는 자동 STOP 재귀 이벤트를 만들지 않는다', async () => {
@@ -293,7 +348,7 @@ describe('관제 센서 신선도와 로봇 명령 결과', () => {
 
     expect(screen.getByText('분석 영상 연결 중')).toBeTruthy();
     fireEvent.click(screen.getByTestId('mjpeg-frame'));
-    expect(screen.getByText('Jetson Nano 분석 영상 연결됨')).toBeTruthy();
+    expect(screen.getByText('Jetson Nano 분석 영상 수신 중')).toBeTruthy();
     expect(screen.queryByText(/YOLOv8/)).toBeNull();
   });
 
@@ -374,7 +429,7 @@ describe('관제 센서 신선도와 로봇 명령 결과', () => {
     const initialMeasuredAt = Date.now();
     const view = renderMonitoring({
       robotId: 'robot-01', measuredAt: initialMeasuredAt,
-      temperature: 31, receivedAt: initialMeasuredAt,
+      temperature: 31, humidity: 45, environmentMeasuredAt: initialMeasuredAt, receivedAt: initialMeasuredAt,
     });
     await waitFor(() => expect(screen.getByText('31.0°C')).toBeTruthy());
     const sensorHandler = stomp.subscriptions.get('/topic/sensors/robot-01');
@@ -440,7 +495,7 @@ describe('관제 센서 신선도와 로봇 명령 결과', () => {
       return Promise.resolve({
         ok: true, status: 200,
         json: async () => ({ robotId: 'robot-02', measuredAt: Date.now(),
-          temperature: 22, position: { posX: 8, posY: 8, heading: 0 } }),
+          temperature: 22, humidity: 45, environmentMeasuredAt: Date.now(), position: { posX: 8, posY: 8, heading: 0 } }),
       });
     }));
 
@@ -507,4 +562,72 @@ describe('관제 센서 신선도와 로봇 명령 결과', () => {
     expect(statusValue('자세 보정').textContent).toBe('꺼짐');
     expect(screen.getByTestId('robot-control').disabled).toBe(false);
   });
+  it('전체화면 진입과 해제 시 조종기를 다시 만들지 않고 영상 위에 표시한다', async () => {
+    renderMonitoring({ robotId: 'robot-01', measuredAt: Date.now() }, true);
+    const controller = screen.getByTestId('robot-control');
+    fireEvent.click(screen.getByRole('button', { name: '영상 전체화면' }));
+    expect(controller.closest('.fullscreen_control')).toBeTruthy();
+    expect(screen.getAllByTestId('robot-control')).toHaveLength(1);
+    fireEvent.click(screen.getByTestId('stop-http-success'));
+    expect(screen.getByText('HTTP APPLIED').closest('.fullscreen_control')).toBeTruthy();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.getByTestId('robot-control')).toBe(controller);
+    expect(controller.closest('.fullscreen_control')).toBeNull();
+    await act(async () => Promise.resolve());
+  });
+
+  it('다른 로봇으로 전환하면 이전 카메라의 연결 상태를 표시하지 않는다', async () => {
+    const view = renderMonitoring({ robotId: 'robot-01', measuredAt: Date.now() }, true);
+    fireEvent.click(screen.getByTestId('mjpeg-frame'));
+    expect(statusValue('카메라').textContent).toBe('연결됨');
+    view.rerender(<Monitoring {...monitoringProps(true, 'robot-02')} />);
+    expect(statusValue('카메라').textContent).toBe('미연결');
+    await act(async () => Promise.resolve());
+  });
+
+  it.each([
+    [null, 40, 50, '측정 시각 미확인'],
+    [-6000, 40, 50, '오래된 측정'],
+    [0, null, null, '측정값 없음'],
+    [0, 40, 50, '최근 측정'],
+  ])('온습도 물리 읽기 시각과 결측을 별도 표시한다 (%s)', async (offset, temperature, humidity, label) => {
+    renderMonitoring({ robotId: 'robot-01', measuredAt: Date.now(), temperature, humidity,
+      environmentMeasuredAt: offset === null ? null : Date.now() + offset,
+      gas: { level: 1023, unit: 'adc' } });
+    await waitFor(() => expect(screen.getByText(label)).toBeTruthy());
+    expect(screen.getByText('보정 전 ADC · 측정 범위 끝값')).toBeTruthy();
+    expect(Boolean(screen.queryByText('40.0°C'))).toBe(label === '최근 측정');
+  });
+
+  it('새 프레임 없이 5초가 지나면 온습도 수치를 현재값으로 표시하지 않는다', async () => {
+    renderMonitoring({ robotId: 'robot-01', measuredAt: Date.now(), temperature: 40, humidity: 50,
+      environmentMeasuredAt: Date.now() });
+    await waitFor(() => expect(screen.getByText('40.0°C')).toBeTruthy());
+    vi.useFakeTimers();
+    await act(async () => vi.advanceTimersByTimeAsync(6100));
+    // Trigger a render using the live UI clock's next real update is unnecessary:
+    // an unrelated control status also must recompute freshness from current time.
+    fireEvent.click(screen.getByTestId('late-pending'));
+    expect(screen.getByText('오래된 측정')).toBeTruthy();
+    expect(screen.queryByText('40.0°C')).toBeNull();
+  });
+
+  it('긴급 정지 HTTP 대기는 다른 STOMP 결과나 이동 watchdog으로 덮어쓰지 않는다', async () => {
+    renderMonitoring({ robotId: 'robot-01', measuredAt: Date.now() });
+    await reportRobotReady();
+    vi.useFakeTimers();
+    const safetyStop = vi.fn();
+    window.addEventListener('ares:stop-robot-control', safetyStop);
+    fireEvent.click(screen.getByTestId('stop-http-pending'));
+    act(() => stomp.subscriptions.get('/topic/status/robot-01')({ body: JSON.stringify({
+      type: 'COMMAND_RESULT', robotId: 'robot-01', commandId: 'old-move', status: 'FAILED', gait: 'WALK',
+    }) }));
+    await act(async () => vi.advanceTimersByTimeAsync(21000));
+    expect(screen.getByText('착지·정렬 중…')).toBeTruthy();
+    expect(safetyStop).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('stop-http-success'));
+    expect(screen.getByText('HTTP APPLIED')).toBeTruthy();
+    window.removeEventListener('ares:stop-robot-control', safetyStop);
+  });
+
 });

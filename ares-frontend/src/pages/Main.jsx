@@ -5,8 +5,42 @@ import './Main.css';
 import PatientList from '../components/PatientList';
 import { useMissions } from '../context/MissionContext';
 import { API_URL } from '../config';
-import { fetchSurvivors, parseDetectionConfidence, toPatient } from '../utils/survivors';
+import { parseDetectionConfidence } from '../utils/survivors';
 import AuthenticatedMjpeg from '../components/AuthenticatedMjpeg';
+import DetectionLoadStatus from '../components/DetectionLoadStatus';
+import useSurvivors from '../hooks/useSurvivors';
+
+function MainVideoPreview({ active, robotId }) {
+  const [status, setStatus] = useState('connecting');
+  const [retryKey, setRetryKey] = useState(0);
+  const [errorMessage, setErrorMessage] = useState('');
+  const connected = active && status === 'connected';
+  return (
+    <>
+      <Link to="/monitoring" className="stream_header_link">
+        <div className="stream_header">
+          <span className="link_text">실시간 모니터링 바로가기 〉</span>
+          <span className={`status_text ${connected ? 'active' : 'standby'}`} role="status">
+            ● {connected ? '영상 수신 중' : !active ? '카메라 연결 대기 중'
+              : status === 'error' ? '영상 수신 중단' : '영상 연결 중...'}
+          </span>
+        </div>
+      </Link>
+      <div className="stream_display">
+        {!active ? <span className="placeholder_text">관제 페이지에서 모니터링을 시작해주세요.</span>
+          : status === 'error' ? <div role="alert">
+            <p>{errorMessage}</p>
+            <button type="button" onClick={() => {
+              setStatus('connecting');
+              setRetryKey((value) => value + 1);
+            }}>영상 다시 연결</button>
+          </div> : <AuthenticatedMjpeg robotId={robotId} retryKey={retryKey} className="live_feed"
+            onConnected={() => setStatus('connected')}
+            onError={(error) => { setStatus('error'); setErrorMessage(error.message); }} />}
+      </div>
+    </>
+  );
+}
 
 function Main({ isLive, selection, user, resetSelection }) {
   const navigate = useNavigate();
@@ -25,7 +59,7 @@ function Main({ isLive, selection, user, resetSelection }) {
   }, []);
 
 
-  const [patient, setPatient] = useState([]);
+  const { patient, loading, error, updatedAt } = useSurvivors({ missionId: selection?.missionId });
 
   const [logs, setLogs] = useState(()=>{
     const logSave = sessionStorage.getItem("ares_logs");
@@ -46,6 +80,7 @@ function Main({ isLive, selection, user, resetSelection }) {
   },[logs]);
 
   const totalCount = patient.length;
+  const countsAvailable = Boolean(updatedAt);
   const coordinateCount = patient.filter(p => p.lat !== '-' && p.lng !== '-').length;
   const confidenceValues = patient
     .map(p => parseDetectionConfidence(p.detectionConfidence))
@@ -55,28 +90,6 @@ function Main({ isLive, selection, user, resetSelection }) {
     ? confidenceValues.reduce((sum, value) => sum + value, 0) / confidenceCount
     : null;
 
-  useEffect(() => {
-    if (!selection?.missionId) {
-      return undefined;
-    }
-
-    let cancelled = false;
-    const loadSurvivors = async () => {
-      try {
-        const data = await fetchSurvivors(selection.missionId);
-        if (!cancelled) setPatient(data.map(toPatient));
-      } catch (error) {
-        console.error('생존자 탐지 목록 조회 실패:', error);
-      }
-    };
-
-    void loadSurvivors();
-    const interval = setInterval(loadSurvivors, 3000);
-    return () => {
-      cancelled = true;
-      clearInterval(interval);
-    };
-  }, [selection?.missionId]);
   
   const handleAbortZone = async () => {
     if (!selection?.zoneId) {
@@ -213,16 +226,16 @@ function Main({ isLive, selection, user, resetSelection }) {
           <div className="sideba_area">
             <div className="stats_summary">
               <div className="stat_card">
-                <span className="label">Total 전체 탐지</span>
-                <span className="value">{totalCount}</span>
+                <span className="label">Total 탐지 기록</span>
+                <span className="value">{countsAvailable ? totalCount : '-'}</span>
               </div>
               <div className="stat_card">
                 <span className="label">Position 좌표 확보</span>
-                <span className="value text_blue">{coordinateCount}</span>
+                <span className="value text_blue">{countsAvailable ? coordinateCount : '-'}</span>
               </div>
               <div className="stat_card">
                 <span className="label">Confidence 신뢰도 제공</span>
-                <span className="value text_blue">{confidenceCount}</span>
+                <span className="value text_blue">{countsAvailable ? confidenceCount : '-'}</span>
               </div>
               <div className="stat_card">
                 <span className="label">Average 평균 신뢰도</span>
@@ -254,10 +267,10 @@ function Main({ isLive, selection, user, resetSelection }) {
                 <h3>탐색 위치</h3>
                 <p>{currentMission ? `${currentMission.sido} ${currentMission.sigungu} ${currentMission.dong}` : '미션 위치 정보 없음'}</p>
                 <p>{currentZone ? currentZone.zoneName : '구역 정보 없음'}</p>
-                <h4>탐지 상대 좌표</h4>
-                {patient.length === 0 ? <p>탐지 인원 없음</p> : patient.map((item, index) => (
-                  <p key={item.id ?? `coordinate-${index}`}>#{item.id ?? index + 1} X {item.lat}, Y {item.lng}</p>
-                ))}
+                <h4>탐지 위치·구조 우선순위</h4>
+                <p>탐지 상대 좌표와 환경 참고점수는 아래 탐지 기록에서 함께 확인합니다.</p>
+                <p>같은 인물이 여러 번 탐지될 수 있어 기록 건수와 실제 인원수는 다를 수 있습니다.</p>
+                <a href="#detection-records">탐지 기록으로 이동 ↓</a>
               </div>
           </div>
         </div>  
@@ -265,28 +278,15 @@ function Main({ isLive, selection, user, resetSelection }) {
         
         <div className="layout_grid mid_section">
           <div className="box_card stream_area">
-            <Link to="/monitoring" className="stream_header_link">
-              <div className="stream_header">
-                <span className="link_text">실시간 모니터링 바로가기 〉</span>
-                <span className={`status_text ${isLive ? "active" : "standby"}`}>
-                  ● {isLive ? "연결됨 (YOLOv8 Active)" : "카메라 연결 대기 중"}
-                </span>
-              </div>
-            </Link>
-            <div className="stream_display">
-              {isLive ? (
-                <AuthenticatedMjpeg key={selection.robotId} robotId={selection.robotId} className="live_feed" />
-              ) : (
-                <span className="placeholder_text">관제 페이지에서 모니터링을 시작해주세요.</span>
-              )}
-            </div>
+            <MainVideoPreview key={`${selection.robotId}:${isLive}`}
+              robotId={selection.robotId} active={isLive} />
           </div>
 
-          <div className="box_card list_area">
-            <h3 className="section_title">인명파악 현황</h3>
-            <div className="victim_scroll">
-              <PatientList patient={patient} />
-            </div>
+          <div className="box_card list_area" id="detection-records">
+            <h3 className="section_title">탐지 기록 · 구조 우선순위</h3>
+            <DetectionLoadStatus loading={loading} error={error} updatedAt={updatedAt} />
+            {!selection?.missionId ? <p>미션을 선택하면 탐지 기록을 확인할 수 있습니다.</p>
+              : !loading && !(error && !updatedAt) && <PatientList key={selection.missionId} patient={patient} />}
             
           </div>
         </div>
@@ -303,9 +303,9 @@ function Main({ isLive, selection, user, resetSelection }) {
             )) : (
               <div className="log_row">
                 <span><i className='dot bg_blue'></i>
-                  {isLive ? "서버 연결됨" : "로봇 연결 대기중"}
+                  기록된 상황 로그가 없습니다.
                 </span>
-                <span className='log_time'>{currentTime}</span>
+
               </div>
             )}
             

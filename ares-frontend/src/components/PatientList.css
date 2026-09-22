@@ -1,72 +1,89 @@
-.patientList_container{
+.patientList_container {
     padding: 20px;
-    background-color: #f8f9fa;
+    background: #f8f9fa;
     border-radius: 15px;
+    min-width: 0;
 }
-.filter_group{
+.patientList_controls {
     display: flex;
+    flex-wrap: wrap;
+    align-items: end;
     gap: 12px;
-    margin-bottom: 25px;
-    padding: 15px ;
-    position: sticky;
-    top: 0;
-    z-index: 10;
-    background-color: #ffffff;
-    border-bottom: 1px solid #f1f5f9;
-    border-radius: 25px;
 }
-.filter_group button{
-    padding: 10px 20px;
-    border-radius: 25px;
-    border: 1px solid #e2e8f0;
-    background-color: white;
-    font-weight: 600;
-    cursor: pointer;
-    transition: all 0.2s ease;
-}
-.filter_group button.btn_active{
-    background-color : #2563eb;
-    color: white;
-    border-color : #2563eb;
-    box-shadow: 0 4px 10px rgba(37,99,235,0.2);
-}
-.cards_wrapper{
+.patientList_controls label {
     display: flex;
     flex-direction: column;
-    gap: 15px;
+    gap: 6px;
+    color: #334155;
+    font-size: 13px;
+    font-weight: 600;
 }
-.patient_card{
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding:25px;
-    background:white;
-    border-radius: 12px;
-    box-shadow: 0 2px 8px rgba(0,0,0,0.05);
-    border: 1px solid #f1f5f9;
-}
-.info h3{
-    margin: 0 0 8px 0;
-    font-size: 18px;
-    color: #1e293b;
-}
-.info p{
-    margin: 0;
-    font-size: 14px;
-    color: #64748b;
-}
-.badge {
-    padding: 8px 16px;
+.patientList_search { flex: 1 1 220px; }
+.patientList_controls input,
+.patientList_controls select,
+.patientList_pager button {
+    min-height: 40px;
+    padding: 8px 12px;
+    border: 1px solid #cbd5e1;
     border-radius: 8px;
-    font-size: 14px;
-    font-weight: 700;
-    color: white;
+    background: white;
+    color: #1e293b;
+    font: inherit;
 }
-
-.badge.detection { background-color: #2563eb; }
-
-.patient_empty {
-    padding: 28px 16px;
-    color: #64748b;
-    text-align: center;
+.patientList_controls input { min-width: 0; width: 100%; box-sizing: border-box; }
+.patientList_guidance {
+    font-size: 12px;
+    line-height: 1.6;
+    color: #475569;
+    margin: 12px 0;
+}
+.patientList_count { color: #334155; font-size: 13px; margin: 12px 0; }
+.patientList_unassessed { color: #92400e; background: #fffbeb; padding: 8px 10px; border-radius: 6px; font-size: 12px; }
+.patientList_pending_filter { display: flex; align-items: center; gap: 6px; margin: 10px 0; font-size: 13px; }
+.patientList_records {
+    max-height: min(540px, 60vh);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    background: white;
+}
+.patientList_rows { list-style: none; margin: 0; padding: 0; }
+.patientList_row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 10px 16px;
+    padding: 12px 14px;
+    align-items: center;
+    border-bottom: 1px solid #e2e8f0;
+    overflow-wrap: anywhere;
+}
+.patientList_row:last-child { border-bottom: 0; }
+.patientList_identity,
+.patientList_details { display: flex; flex-direction: column; gap: 4px; }
+.patientList_details { grid-column: 1 / -1; grid-row: 2; }
+.patientList_priority { grid-column: 2; grid-row: 1; }
+.patientList_identity strong { color: #1e293b; font-size: 14px; }
+.patientList_identity span,
+.patientList_details { color: #475569; font-size: 12px; line-height: 1.4; }
+.patientList_priority {
+    color: #1e40af;
+    background: #eff6ff;
+    padding: 7px 9px;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 600;
+}
+.patientList_pending { color: #475569; background: #f1f5f9; }
+.patientList_empty { padding: 24px 12px; text-align: center; color: #64748b; }
+.patientList_pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; margin-top: 14px; }
+.patientList_pager span { color: #334155; font-size: 13px; }
+.patientList_pager button { cursor: pointer; }
+.patientList_pager button:disabled { opacity: 0.45; cursor: default; }
+.patientList_container :focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
+@media (max-width: 640px) {
+    .patientList_container { padding: 12px; }
+    .patientList_row { grid-template-columns: minmax(0, 1fr) auto; }
+    .patientList_details { grid-column: 1 / -1; grid-row: 2; }
+    .patientList_priority { max-width: 140px; }
 }
