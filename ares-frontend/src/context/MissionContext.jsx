@@ -1,4 +1,5 @@
-import React, { createContext, useState, useContext, useEffect } from 'react';
+/* eslint-disable react-hooks/set-state-in-effect, react-refresh/only-export-components */
+import React, { createContext, useCallback, useState, useContext, useEffect, useMemo } from 'react';
 import axios from 'axios';
 import { API_URL } from '../config';
 
@@ -6,44 +7,61 @@ const MissionContext = createContext();
 const API_BASE_URL = `${API_URL}/missions`;
 const ROBOT_API_URL = `${API_URL}/robots`;
 
-export function MissionProvider({ children }) {
+function getAuthHeader() {
+  const token = localStorage.getItem("token");
+  return token ? { "Authorization": `Bearer ${token}` } : {};
+}
+
+export function MissionProvider({ children, authKey }) {
     const [missions, setMissions] = useState([]);
     const [availableRobots, setAvailableRobots] = useState([]);
+    const [syncErrors, setSyncErrors] = useState({ missions: null, robots: null });
 
-    const getAuthHeader = () => {
-        const token = localStorage.getItem("token");
-        return token ? { "Authorization": `Bearer ${token}` } : {};
-    };
-
-    const fetchMissions = async () => {
+    const fetchMissions = useCallback(async () => {
     try {
       const response = await axios.get(API_BASE_URL, {
         headers: getAuthHeader()
       });
-      setMissions(response.data); 
+      setMissions(response.data);
+      setSyncErrors(prev => ({ ...prev, missions: null }));
     } catch (error) {
       console.error("백엔드 미션 목록 로드 실패:", error);
+      setSyncErrors(prev => ({ ...prev, missions: "미션 목록 동기화 실패" }));
     }
-  };
+  }, []);
 
-  const fetchAvailableRobots = async () => {
+  const fetchAvailableRobots = useCallback(async () => {
     try {
       const response = await axios.get(ROBOT_API_URL, {
         headers: getAuthHeader()
       });
       setAvailableRobots(response.data);
+      setSyncErrors(prev => ({ ...prev, robots: null }));
     } catch (error) {
       console.error("백엔드 로봇 목록 로드 실패:", error);
+      setSyncErrors(prev => ({ ...prev, robots: "로봇 상태 동기화 실패" }));
     }
-  };
+  }, []);
 
 
   useEffect(() => {
+    if (!authKey) {
+      setMissions([]);
+      setAvailableRobots([]);
+      setSyncErrors({ missions: null, robots: null });
+      return;
+    }
+
     fetchMissions();
     fetchAvailableRobots();
-  }, []);
+    const interval = window.setInterval(() => {
+      fetchMissions();
+      fetchAvailableRobots();
+    }, 5000);
+    return () => window.clearInterval(interval);
+  }, [authKey, fetchAvailableRobots, fetchMissions]);
 
-  const addMission = async (missionData) => {
+  const addMission = useCallback(async (missionData) => {
     try {
       const response = await axios.post(`${API_BASE_URL}/start`, missionData,
         {
@@ -61,9 +79,9 @@ export function MissionProvider({ children }) {
       }
       throw error;
     }
-  };
+  }, []);
 
-  const deleteMission = async (id) => {
+  const deleteMission = useCallback(async (id) => {
   try {
     await axios.delete(
       `${API_BASE_URL}/${id}`,
@@ -74,12 +92,14 @@ export function MissionProvider({ children }) {
 
     setMissions(prev => prev.filter(m => m.id !== id));
   } catch(error) {
-    console.error(error);
+    console.error("미션 삭제 실패:", error);
+    alert(error.response?.data || "미션 삭제 중 오류가 발생했습니다.");
+    throw error;
   }
-};
+  }, []);
 
 
-  const completeMission = async (missionId) => {
+  const completeMission = useCallback(async (missionId) => {
     try {
       const response = await axios.post(`${API_BASE_URL}/${missionId}/end`,
         {},
@@ -91,10 +111,11 @@ export function MissionProvider({ children }) {
     } catch (error) {
       console.error("미션 종료 처리 실패:", error);
       alert("미션 종료 처리 중 오류가 발생했습니다.");
+      throw error;
     }
-  };
+  }, []);
 
-  const addZoneToMission = async (missionId, zoneName) => {
+  const addZoneToMission = useCallback(async (missionId, zoneName) => {
     try {
       const response = await axios.post(`${API_BASE_URL}/${missionId}/zones`, { zoneName },
         
@@ -111,13 +132,15 @@ export function MissionProvider({ children }) {
         }
         return mission;
       }));
+      return response.data;
     } catch (error) {
       console.error("구역 추가 실패:", error);
       alert("구역 추가에 실패했습니다.");
+      throw error;
     }
-  };
+  }, []);
 
-  const deleteZoneFromMission = async (missionId, zoneId) => {
+  const deleteZoneFromMission = useCallback(async (missionId, zoneId) => {
     try {
       await axios.delete(`${API_BASE_URL}/${missionId}/zones/${zoneId}`,
         {
@@ -136,12 +159,13 @@ export function MissionProvider({ children }) {
     } catch (error) {
       console.error("구역 원격 삭제 실패:", error);
       alert("구역 삭제 도중 오류가 발생했습니다.");
+      throw error;
     }
-  };
+  }, []);
 
 
   // 운영자 및 로봇 배정
-  const assignOperatorAndRobot = async (zoneId, operator, robotId) => {
+  const assignOperatorAndRobot = useCallback(async (zoneId, operator, robotId) => {
   try {
     if (!operator && !robotId) {
       const response = await axios.put(
@@ -170,13 +194,12 @@ export function MissionProvider({ children }) {
     console.error("구역 로봇 배정/해제 통신 실패:", error);
     throw error;
   }
-};
+  }, []);
 
-const checkActiveAssignment = async (username) => {
+  const checkActiveAssignment = useCallback(async (username) => {
   if (!username) return null;
   try {
-    const response = await axios.get(`${API_BASE_URL}/active-zone`, {
-      params: { operator: username },
+    const response = await axios.get(`${API_BASE_URL}/active-zone/${encodeURIComponent(username)}`, {
       headers: getAuthHeader()
     });
     
@@ -189,22 +212,43 @@ const checkActiveAssignment = async (username) => {
     console.error("기존 배정 정보 조회 실패:", error);
     return null;
   }
-};
+  }, []);
+
+  const syncError = useMemo(
+    () => Object.values(syncErrors).filter(Boolean).join(" · "),
+    [syncErrors]
+  );
+
+  const contextValue = useMemo(() => ({
+    missions,
+    availableRobots,
+    fetchMissions,
+    fetchAvailableRobots,
+    addMission,
+    deleteMission,
+    addZoneToMission,
+    assignOperatorAndRobot,
+    deleteZoneFromMission,
+    completeMission,
+    checkActiveAssignment,
+    syncError
+  }), [
+    missions,
+    availableRobots,
+    fetchMissions,
+    fetchAvailableRobots,
+    addMission,
+    deleteMission,
+    addZoneToMission,
+    assignOperatorAndRobot,
+    deleteZoneFromMission,
+    completeMission,
+    checkActiveAssignment,
+    syncError
+  ]);
 
   return (
-    <MissionContext.Provider value={{ 
-      missions,
-      availableRobots,
-      fetchMissions,
-      fetchAvailableRobots,
-      addMission, 
-      deleteMission, 
-      addZoneToMission, 
-      assignOperatorAndRobot,
-      deleteZoneFromMission,
-      completeMission,
-      checkActiveAssignment
-    }}>
+    <MissionContext.Provider value={contextValue}>
       {children}
     </MissionContext.Provider>
   );

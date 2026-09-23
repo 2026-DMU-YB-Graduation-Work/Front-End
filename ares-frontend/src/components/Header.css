@@ -29,6 +29,10 @@ header a {
   display: none;
   cursor: pointer;
   z-index: 1001;
+  border: 0;
+  background: transparent;
+  padding: 4px;
+  color: inherit;
 }
 
 .mobile_buttons{

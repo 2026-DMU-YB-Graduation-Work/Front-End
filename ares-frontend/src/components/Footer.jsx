@@ -1,7 +1,5 @@
 import React from 'react';
 import './Footer.css';
-// 1. 이미지 임포트 (경로 문제 해결)
-import footerLogo from '../images/DMUlogofooter.png';
 
 const Footer = () => {
   return (
