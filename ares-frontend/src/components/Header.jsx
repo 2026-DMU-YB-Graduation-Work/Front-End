@@ -32,7 +32,9 @@ function Header({user, setUser, isLogin, setIsLogin}) {
     return (
         <header className="header">
             <div className="header_logo">
-                <Link to="/">ARES</Link>
+                <Link to="/">
+                    <img src="../images/ares-logo.png" alt="ares-logo" />
+                </Link>
             </div>
 
             <div className="hamburger" onClick={()=> setIsOpen(!isOpen)}>

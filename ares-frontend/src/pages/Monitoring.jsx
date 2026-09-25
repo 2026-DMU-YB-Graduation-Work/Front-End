@@ -239,7 +239,7 @@ function Monitoring({ isLive, startStream, stopStream, selection, resetSelection
           <div className={`video_main ${isFull ? 'fullscreen' : ''}`}>
             <div className="video_info_layer">
               <span className="rec_dot">{isLive ? "REC ●" : "STANDBY ○"}</span>
-              <span className="connection_status" style={{ color: isLive ? '#48bb78' : '#ed8936' }}>
+              <span className="connection_status" style={{ color: isLive ? '#2fb872' : '#b7791f' }}>
                 ● {isLive ? "연결됨 (HD)" : "연결 끊김"}
               </span>
             </div>
@@ -254,8 +254,8 @@ function Monitoring({ isLive, startStream, stopStream, selection, resetSelection
                       onError={() => setIsImgError(true)} 
                     />
                   ) : (
-                    <div style={{ textAlign: 'center', color: '#a0aec0' }}>
-                      <p style={{ color: '#fc8181', fontWeight: 'bold', marginBottom: '10px' }}>⚠️ 카메라 연결을 확인하세요</p>
+                    <div style={{ textAlign: 'center', color: '#9a93a1' }}>
+                      <p style={{ color: '#e0355a', fontWeight: 'bold', marginBottom: '10px' }}>⚠️ 카메라 연결을 확인하세요</p>
                       <span style={{ fontSize: '12px' }}>(IP: {PI_IP} / CORS 설정 확인)</span>
                       <br/>
                       <button onClick={() => setIsImgError(false)} style={{ marginTop: '15px', padding: '5px 12px', cursor: 'pointer' }}>다시 시도</button>
@@ -263,8 +263,8 @@ function Monitoring({ isLive, startStream, stopStream, selection, resetSelection
                   )
                 ) : (
                   <div style={{ textAlign: 'center' }}>
-                    <p style={{ color: '#718096', marginBottom: '15px' }}>현장 카메라가 비활성화 상태입니다.</p>
-                    <button onClick={() => { setIsImgError(false); startStream(); }} style={{ padding: '10px 25px', backgroundColor: '#3182ce', color: '#fff', border: 'none', borderRadius: '5px', cursor: 'pointer', fontWeight: 'bold' }}>
+                    <p style={{ color: '#9a93a1', marginBottom: '15px' }}>현장 카메라가 비활성화 상태입니다.</p>
+                    <button onClick={() => { setIsImgError(false); startStream(); }} style={{ padding: '10px 25px', backgroundColor: '#e0355a', color: '#fff', border: 'none', borderRadius: '999px', cursor: 'pointer', fontWeight: 'bold' }}>
                       모니터링 시작
                     </button>
                   </div>
@@ -276,7 +276,7 @@ function Monitoring({ isLive, startStream, stopStream, selection, resetSelection
               
               <div style={{ display: 'flex', gap: '15px', alignItems: 'center' }}>
                 {isLive && (
-                   <button onClick={stopStream} style={{ background: '#fc8181', border: '1px solid #fc8181', color: '#ffffff', padding: '5px 8px', borderRadius: '4px', cursor: 'pointer', fontSize: '12px' }}>
+                   <button onClick={stopStream} style={{ background: '#e0355a', border: '1px solid #e0355a', color: '#ffffff', padding: '5px 8px', borderRadius: '4px', cursor: 'pointer', fontSize: '12px' }}>
                      카메라 연결종료
                    </button>
                 )}
@@ -314,7 +314,7 @@ function Monitoring({ isLive, startStream, stopStream, selection, resetSelection
                 <div className="progress_bar">
                   <div className="progress_fill" style={{
                     width: `${sensorData.battery}%`,
-                    background: sensorData.battery < 20 ? '#fc8181' : '#48bb78'
+                    background: sensorData.battery < 20 ? '#e0355a' : '#2fb872'
                   }}></div>
                 </div>
               </div>
@@ -330,28 +330,11 @@ function Monitoring({ isLive, startStream, stopStream, selection, resetSelection
               </div>
             </div>
           </div>
-        </div>
-
-        
-        <div className="bottom_row">
-          <div className="card">
-            <p className="section_label">Robot control</p>
-            <h4>로봇 조종</h4>
-            <div className="controller_box">
-              <button className="key">W</button>
-              <div className="key_row">
-                <button className="key">A</button>
-                <button className="key">S</button>
-                <button className="key">D</button>
-              </div>
-            </div>
-          </div>
 
           <div className="card">
             <p className="section_label">Robot status</p>
             <h4>로봇 상태</h4>
             <div className="flex_between">
-              
               <span className={isLive ? "active_badge" : "inactive_badge"}>
                 ● {isLive ? "작동 중" : "대기 중"}
               </span>
@@ -360,17 +343,6 @@ function Monitoring({ isLive, startStream, stopStream, selection, resetSelection
               <div className="info-item"><span>현재 위치</span><strong>{sensorData.posX}, {sensorData.posY}</strong></div>
               <div className="info-item"><span>이동 속도</span><strong>{isLive ? "0.8 m/s" : "0 m/s"}</strong></div>
               <div className="info-item"><span>탐색 모드</span><strong>수동 제어 (Flask)</strong></div>
-            </div>
-          </div>
-
-          <div className="card">
-            <p className="section_label">Mission log</p>
-            <h4>임무 로그</h4>
-            <div className="log_list">
-              <div className={`log_entry ${isLive ? 'blue' : 'orange'}`}>
-                <p>{isLive ? "실시간 영상 관제 활성화 (YOLOv8)" : "관제 연결 대기 중"}</p>
-                <span>{currentTime}</span>
-              </div>
             </div>
           </div>
         </div>

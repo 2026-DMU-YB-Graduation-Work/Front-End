@@ -1,7 +1,27 @@
 import React, { useState } from 'react';
-import './MissionAdd.css';
 import { REGION_DATA } from '../context/RegionData';
 import { useMissions } from '../context/MissionContext';
+import WebBackground from '../components/WebBackground';
+import api from '../api/axios';
+
+// ─── 공통 스타일 ──────────────────────────────────────────
+const PANEL = 'rounded-2xl border border-mint/25 bg-ares-panel backdrop-blur-[10px] shadow-[0_12px_32px_rgba(0,0,0,0.45)]';
+
+const FIELD =
+    'rounded-[10px] border border-white/15 bg-white/5 px-4 py-3.5 text-[15px] text-ares-text outline-none transition-all duration-200 placeholder:text-ares-text/35 focus:border-mint focus:shadow-[0_0_0_3px_rgba(0,215,204,0.15)]';
+
+const SELECT =
+    `${FIELD} flex-1 cursor-pointer appearance-none disabled:cursor-not-allowed disabled:border-white/5 disabled:text-ares-text/30 [&>option]:bg-[#18181C] [&>option]:text-ares-text`;
+
+const MINI_BTN = 'cursor-pointer rounded-md border px-2.5 py-1 text-xs font-bold transition-colors duration-150';
+
+const TAB = 'relative -mb-px cursor-pointer border-b-2 px-5 py-2.5 font-mono text-sm font-semibold tracking-[0.5px] transition-colors duration-200';
+
+const ZONE_STATUS = {
+    COMPLETED: { label: '완료', cls: 'border-safe/40 bg-safe/12 text-safe' },
+    RUNNING: { label: '진행중', cls: 'border-mint/40 bg-mint/12 text-mint' },
+    ABORTED: { label: '중단', cls: 'border-warning/40 bg-warning/12 text-warning' },
+};
 
 function MissionAdd() {
     const [missionText, setMissionText] = useState("");
@@ -18,6 +38,7 @@ function MissionAdd() {
     const activeMissions = missions ? missions.filter(m => m.status !== "COMPLETED") : [];
     const completedMissions = missions ? missions.filter(m => m.status === "COMPLETED") : [];
 
+    // ─── 로직은 기존 코드와 동일 ───
     const sidoChangeHandler = (e) => {
         setSelectSido(e.target.value);
         setSelectGunGu("");
@@ -36,14 +57,14 @@ function MissionAdd() {
             return alert("지역(시/도, 구/군, 동)을 모두 선택해주세요.");
         }
         if (!missionText.trim()) return alert("사고 종류 및 상세 내용을 입력해주세요.");
-        
+
         const savedUserId = localStorage.getItem("userId");
         if (!savedUserId) {
             return alert("로그인 정보가 없습니다. 다시 로그인 해주세요.");
         }
 
         const missionData = {
-            robotId: "", 
+            robotId: "",
             userId: Number(savedUserId),
             sido: selectSido,
             sigungu: selectGunGu,
@@ -53,7 +74,7 @@ function MissionAdd() {
 
         await addMission(missionData);
 
-        setMissionText(""); 
+        setMissionText("");
         setSelectSido("");
         setSelectGunGu("");
         setSelectDong("");
@@ -96,247 +117,325 @@ function MissionAdd() {
     };
 
     return (
-        <div className="mission_container">
-            <div className="mission_header">
-                <h2>미션 등록 및 관리</h2>
-                <p>새로운 미션을 할당하고 현재 진행 중인 미션을 확인하세요.</p>
-            </div>
+        <div className="relative min-h-[calc(100vh-80px)] overflow-hidden bg-ares-bg px-5 py-10">
+            <WebBackground />
 
-            <div className="mission_input_section">
-                <form onSubmit={addMissionHandler} className="mission_form">
-                    <div className="region_select_group">
-                        <select value={selectSido} onChange={sidoChangeHandler} className='region_select'>
-                            <option value="">시/도 선택</option>
-                            {Object.keys(REGION_DATA).map(sido => (
-                                <option key={sido} value={sido}>{sido}</option>
-                            ))}
-                        </select>
-                        <select 
-                            value={selectGunGu}
-                            onChange={gunguChangeHandler}
-                            disabled={!selectSido}
-                            className='region_select'
+            {/* 배경 거미줄 위에 콘텐츠를 올리기 위한 래퍼 */}
+            <div className="relative z-1 mx-auto max-w-[1000px]">
+
+                {/* ─── 헤더 ─── */}
+                <div className="mb-8">
+                    <span className="mb-2 inline-flex items-center gap-[7px] font-mono text-[10px] font-medium tracking-[2px] text-mint">
+                        <span className="inline-block size-[7px] rounded-full bg-mint shadow-[0_0_8px_rgba(0,215,204,0.7)] animate-heartbeat" />
+                        MISSION CONTROL
+                    </span>
+                    <h2 className="mb-2 text-2xl font-extrabold tracking-[-0.2px] text-ares-text">미션 등록 및 관리</h2>
+                    <p className="font-mono text-[13px] text-ares-text/60">
+                        <span className="mr-1 text-mint">&gt;</span> 새로운 미션을 할당하고 현재 진행 중인 미션을 확인하세요
+                        <span className="text-mint animate-blink">_</span>
+                    </p>
+                </div>
+
+                {/* ─── 미션 입력 ─── */}
+                <div className={`${PANEL} relative overflow-hidden p-6`}>
+                    <div className="pointer-events-none absolute inset-x-0 h-0.5 bg-linear-to-r from-transparent via-mint/34 to-transparent animate-scan" />
+
+                    <form onSubmit={addMissionHandler} className="flex flex-col gap-2.5 md:flex-row md:gap-3">
+                        <div className="flex flex-1 gap-2">
+                            <select value={selectSido} onChange={sidoChangeHandler} className={SELECT}>
+                                <option value="">시/도 선택</option>
+                                {Object.keys(REGION_DATA).map(sido => (
+                                    <option key={sido} value={sido}>{sido}</option>
+                                ))}
+                            </select>
+                            <select
+                                value={selectGunGu}
+                                onChange={gunguChangeHandler}
+                                disabled={!selectSido}
+                                className={SELECT}
+                            >
+                                <option value="">구/군 선택</option>
+                                {selectSido && Object.keys(REGION_DATA[selectSido]).map(ungu => (
+                                    <option key={ungu} value={ungu}>{ungu}</option>
+                                ))}
+                            </select>
+                            <select
+                                value={selectDong}
+                                onChange={(e) => setSelectDong(e.target.value)}
+                                disabled={!selectGunGu}
+                                className={SELECT}
+                            >
+                                <option value="">동/읍/면 선택</option>
+                                {selectGunGu && REGION_DATA[selectSido][selectGunGu].map(dong => (
+                                    <option key={dong} value={dong}>{dong}</option>
+                                ))}
+                            </select>
+                        </div>
+                        <input
+                            type="text"
+                            value={missionText}
+                            onChange={(e) => setMissionText(e.target.value)}
+                            placeholder="미션 내용을 입력하세요."
+                            className={`${FIELD} flex-1`}
+                        />
+                        <button
+                            type="submit"
+                            className="cursor-pointer rounded-[10px] bg-mint px-8 py-3.5 font-mono text-sm font-bold uppercase tracking-[1.5px] text-white transition-colors duration-200 hover:bg-mint-hover"
                         >
-                            <option value="">구/군 선택</option>
-                            {selectSido && Object.keys(REGION_DATA[selectSido]).map(ungu => (
-                                <option key={ungu} value={ungu}>{ungu}</option>
-                            ))}
-                        </select>
-                        <select
-                            value={selectDong}
-                            onChange={(e) => setSelectDong(e.target.value)}
-                            disabled={!selectGunGu}
-                            className='region_select'
-                        >
-                            <option value="">동/읍/면 선택</option>
-                            {selectGunGu && REGION_DATA[selectSido][selectGunGu].map(dong => (
-                                <option key={dong} value={dong}>{dong}</option>
-                            ))}
-                        </select>
-                    </div>
-                    <input 
-                        type="text" 
-                        value={missionText}
-                        onChange={(e) => setMissionText(e.target.value)}
-                        placeholder="미션 내용을 입력하세요."
-                        className="mission_input"
-                    />
-                    <button type="submit" className="mission_add_btn">등록</button>
-                </form>
-            </div>
+                            등록
+                        </button>
+                    </form>
+                </div>
 
-            <div className="mission_tab_menu">
-                <button
-                    className={activeTab === "ACTIVE" ? "mission_tab_item active" : "mission_tab_item"}
-                    onClick={() => setActiveTab("ACTIVE")}
-                >
-                    현재 미션 <span className="mission_count">{activeMissions.length}</span>
-                </button>
-                <button
-                    className={activeTab === "COMPLETED" ? "mission_tab_item active" : "mission_tab_item"}
-                    onClick={() => setActiveTab("COMPLETED")}
-                >
-                    완료된 미션 <span className="mission_count complete">{completedMissions.length}</span>
-                </button>
-            </div>
+                {/* ─── 탭 ─── */}
+                <div className="mt-8 flex gap-1 border-b border-white/10">
+                    <button
+                        className={`${TAB} ${activeTab === "ACTIVE" ? 'border-mint text-mint' : 'border-transparent text-ares-text/40 hover:text-ares-text/75'}`}
+                        onClick={() => setActiveTab("ACTIVE")}
+                    >
+                        현재 미션 <span className="ml-1 rounded-full bg-mint/14 px-2 py-0.5 text-[11px] text-mint">{activeMissions.length}</span>
+                    </button>
+                    <button
+                        className={`${TAB} ${activeTab === "COMPLETED" ? 'border-mint text-mint' : 'border-transparent text-ares-text/40 hover:text-ares-text/75'}`}
+                        onClick={() => setActiveTab("COMPLETED")}
+                    >
+                        완료된 미션 <span className="ml-1 rounded-full bg-safe/12 px-2 py-0.5 text-[11px] text-safe">{completedMissions.length}</span>
+                    </button>
+                </div>
 
-            {activeTab === "ACTIVE" &&(
-                <div className="mission_list">
-                <h3>현재 미션 목록 <span className="mission_count">{activeMissions.length}</span></h3>
-                <div className="mission_grid">
-                    {activeMissions.length > 0 ? (
-                        activeMissions.map((mission, idx) => {
-                            const isSelected = Number(selectedMissionId) === Number(mission.id);
-                            const cardKey = (mission.id !== null && mission.id !== undefined) 
-                                            ? `active-${mission.id}` 
-                                            : `active-fallback-${idx}`;
+                {/* ─── 현재 미션 ─── */}
+                {activeTab === "ACTIVE" && (
+                    <div className="mt-8">
+                        <h3 className="text-[15px] font-semibold text-ares-text">
+                            현재 미션 목록 <span className="ml-1 font-mono text-mint">{activeMissions.length}</span>
+                        </h3>
+                        <div className="mt-5 grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-5">
+                            {activeMissions.length > 0 ? (
+                                activeMissions.map((mission, idx) => {
+                                    const isSelected = Number(selectedMissionId) === Number(mission.id);
+                                    const cardKey = (mission.id !== null && mission.id !== undefined)
+                                        ? `active-${mission.id}`
+                                        : `active-fallback-${idx}`;
+                                    const hasOperator = mission.zones && mission.zones.some(z => z.operator);
 
-                            return (
-                                <div 
-                                    key={cardKey}
-                                    className={`mission_card ${isSelected ? 'selected' : ''}`}
-                                    onClick={() => cardSelectHandler(mission.id)}
-                                    style={{ cursor: 'pointer' }}
-                                >
-                                    <div className="card_header">
-                                        <span className="mission_date">{formatDate(mission.startedAt)}</span>
-                                        <div className="action_btns">
-                                            <button onClick={(e) => completeMissionHandler(mission.id, e)} className="complete_mini_btn">완료</button>
-                                            <button onClick={(e) => deleteMissionHandler(mission.id, e)} className="delete_btn">삭제</button>
-                                        </div>
-                                    </div>
-                                    <p className="card_text"><strong>[{mission.sido} {mission.sigungu} {mission.dong}]</strong><br/>{mission.description}</p>
-
-                                    {isSelected && (
-                                        <div className="card_zone_section" onClick={(e) => e.stopPropagation()}>
-                                            <h4>미션 구역 설정</h4>
-                                            <div className="zone_badge_list">
-                                                {mission.zones && mission.zones.length > 0 ? (
-                                                    mission.zones.map(zone => (
-                                                        <span className="zone_badge" key={zone.id}>
-                                                            {zone.zoneName} {zone.operator ? `(${zone.operator})` : '(대기)'}
-                                                            <button 
-                                                                type="button" 
-                                                                onClick={() => deleteZoneHandler(mission.id, zone.id)}
-                                                                className="zone_delete_mini_btn"
-                                                            >
-                                                                ×
-                                                            </button>
-                                                        </span>
-                                                    ))
-                                                ) : (
-                                                    <p className="no_zone_text">설정된 구역이 없습니다.</p>
-                                                )}
+                                    return (
+                                        <div
+                                            key={cardKey}
+                                            onClick={() => cardSelectHandler(mission.id)}
+                                            className={`cursor-pointer rounded-2xl border p-5 backdrop-blur-[10px] transition-all duration-200 hover:-translate-y-0.5 ${
+                                                isSelected
+                                                    ? 'border-mint bg-mint/6 shadow-[0_0_24px_rgba(0,215,204,0.12)]'
+                                                    : 'border-white/8 bg-ares-panel hover:border-mint/40'
+                                            }`}
+                                        >
+                                            <div className="mb-4 flex justify-between">
+                                                <span className="font-mono text-xs text-ares-text/40">{formatDate(mission.startedAt)}</span>
+                                                <div className="flex gap-1.5">
+                                                    <button
+                                                        onClick={(e) => completeMissionHandler(mission.id, e)}
+                                                        className={`${MINI_BTN} border-safe/40 bg-safe/10 text-safe hover:bg-safe/20`}
+                                                    >
+                                                        완료
+                                                    </button>
+                                                    <button
+                                                        onClick={(e) => deleteMissionHandler(mission.id, e)}
+                                                        className={`${MINI_BTN} border-white/10 bg-white/4 text-ares-text/60 hover:border-danger/40 hover:text-danger`}
+                                                    >
+                                                        삭제
+                                                    </button>
+                                                </div>
                                             </div>
 
-                                            <form onSubmit={(e) => {
-                                                e.preventDefault();
-                                                addZoneHandler(mission.id, e.target.zoneInput.value);
-                                                e.target.zoneInput.value = "";
-                                            }} className='zone_add_form'>
-                                                <input
-                                                    type='text'
-                                                    name='zoneInput'
-                                                    placeholder='예 : A구역 지하 1층 외곽 로비'
-                                                    className='zone_input'
-                                                />
-                                                <button type='submit' className='zone_add_btn'>설정</button>
-                                            </form>
-                                        </div>
-                                    )}
-                                    <div className="card_footer">
-                                        <span className="status_badge">
-                                            {mission.zones && mission.zones.length > 0 ? `구역 ${mission.zones.length}개 설정됨` : "구역 설정 대기"}
-                                        </span>
-                                        
-                                        {(() => {
-                                            const hasOperator = mission.zones && mission.zones.some(z => z.operator);
-                                            return (
-                                                <span className={`state_tag ${hasOperator ? 'IN_PROGRESS' : 'PENDING'}`} style={{
-                                                    fontSize: '11px', fontWeight: 'bold', padding: '3px 8px', borderRadius: '12px',
-                                                    backgroundColor: hasOperator ? '#eff6ff' : '#fff7ed',
-                                                    color: hasOperator ? '#2563eb' : '#ea580c',
-                                                    border: `1px solid ${hasOperator ? '#bfdbfe' : '#ffedd5'}`
-                                                }}>
+                                            <p className="mb-5 text-base font-semibold leading-relaxed text-ares-text">
+                                                <strong className="text-mint">[{mission.sido} {mission.sigungu} {mission.dong}]</strong>
+                                                <br />
+                                                {mission.description}
+                                            </p>
+
+                                            {isSelected && (
+                                                <div className="mb-3 mt-4 border-t border-white/8 pt-4" onClick={(e) => e.stopPropagation()}>
+                                                    <h4 className="mb-2.5 font-mono text-xs font-bold tracking-[1px] text-ares-text/60">미션 구역 설정</h4>
+                                                    <div className="mb-3.5 flex flex-wrap gap-1.5">
+                                                        {mission.zones && mission.zones.length > 0 ? (
+                                                            mission.zones.map(zone => (
+                                                                <span
+                                                                    key={zone.id}
+                                                                    className="rounded-md border border-mint/30 bg-mint/10 px-2.5 py-1 text-xs font-semibold text-mint"
+                                                                >
+                                                                    {zone.zoneName} {zone.operator ? `(${zone.operator})` : '(대기)'}
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => deleteZoneHandler(mission.id, zone.id)}
+                                                                        className="ml-1.5 cursor-pointer text-[13px] text-danger"
+                                                                    >
+                                                                        ×
+                                                                    </button>
+                                                                </span>
+                                                            ))
+                                                        ) : (
+                                                            <p className="my-1 text-xs text-ares-text/40">설정된 구역이 없습니다.</p>
+                                                        )}
+                                                    </div>
+
+                                                    <form
+                                                        onSubmit={(e) => {
+                                                            e.preventDefault();
+                                                            addZoneHandler(mission.id, e.target.zoneInput.value);
+                                                            e.target.zoneInput.value = "";
+                                                        }}
+                                                        className="flex gap-1.5"
+                                                    >
+                                                        <input
+                                                            type="text"
+                                                            name="zoneInput"
+                                                            placeholder="예 : A구역 지하 1층 외곽 로비"
+                                                            className="flex-1 rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-[13px] text-ares-text outline-none transition-colors duration-200 placeholder:text-ares-text/35 focus:border-mint"
+                                                        />
+                                                        <button
+                                                            type="submit"
+                                                            className="cursor-pointer whitespace-nowrap rounded-lg border border-mint/40 bg-mint/14 px-3.5 text-[13px] font-semibold text-mint transition-colors duration-200 hover:bg-mint/24"
+                                                        >
+                                                            설정
+                                                        </button>
+                                                    </form>
+                                                </div>
+                                            )}
+
+                                            <div className="flex items-center justify-between">
+                                                <span className="rounded-full bg-white/6 px-2.5 py-1 text-xs font-bold text-ares-text/60">
+                                                    {mission.zones && mission.zones.length > 0 ? `구역 ${mission.zones.length}개 설정됨` : "구역 설정 대기"}
+                                                </span>
+                                                <span
+                                                    className={`rounded-full border px-2 py-0.5 text-[11px] font-bold ${
+                                                        hasOperator
+                                                            ? 'border-mint/40 bg-mint/12 text-mint'
+                                                            : 'border-warning/40 bg-warning/12 text-warning'
+                                                    }`}
+                                                >
                                                     {hasOperator ? '진행중' : '대기중'}
                                                 </span>
-                                            );
-                                        })()}
-                                    </div>
-                                </div>
-                            );         
-                        })
-                    ) : (
-                        <div className="no_mission">등록된 미션이 없습니다.</div>
-                    )}
-                </div>
-            </div>
-            )}
-
-            {activeTab === "COMPLETED" &&(
-                    <div className="mission_list">
-                <h3>완료된 미션 이력 <span className="mission_count complete">{completedMissions.length}</span></h3>
-                <div className="mission_grid">
-                    {completedMissions.length > 0 ? (
-                        completedMissions.map((mission) => {
-                            return (
-                                <div key={mission.id} className="mission_card completed_card"
-                                    onClick={() => setSelectedCompletedMission(mission)}
-                                    style={{ cursor: 'pointer' }}
-                                >
-                                    <div className="card_header">
-                                        <span className="mission_date">{formatDate(mission.startedAt)}</span>
-                                        <button onClick={(e) => deleteMissionHandler(mission.id, e)} className="delete_btn">삭제</button>
-                                    </div>
-                                    <p className="card_text"><strong>[{mission.sido} {mission.sigungu} {mission.dong}]</strong><br/>{mission.description}</p>
-                                    <div className="card_footer">
-                                        <span className="status_badge">상황 종료됨</span>
-                                        <span className="state_tag completed_tag">완료</span>
-                                    </div>
-                                </div>
-                            );
-                        })
-                    ) : (
-                        <div className="no_mission">이전 완료 이력이 존재하지 않습니다.</div>
-                    )}
-                    {selectedCompletedMission && (
-                        <div className="modal_overlay" onClick={() => setSelectedCompletedMission(null)}>
-                            <div className="modal_box" onClick={(e) => e.stopPropagation()}>
-                                <div className="modal_header">
-                                    <h3>미션 이력 상세</h3>
-                                    <button className="modal_close_btn" onClick={() => setSelectedCompletedMission(null)}>×</button>
-                                </div>
-                                <div className="modal_body">
-                                    <div className="modal_info_grid">
-                                        <div className="modal_info_item">
-                                            <span className="modal_label">지역</span>
-                                            <span className="modal_value">{selectedCompletedMission.sido} {selectedCompletedMission.sigungu} {selectedCompletedMission.dong}</span>
-                                        </div>
-                                        <div className="modal_info_item">
-                                            <span className="modal_label">미션 정보</span>
-                                            <span className="modal_value">{selectedCompletedMission.description}</span>
-                                        </div>
-                                        <div className="modal_info_item">
-                                            <span className="modal_label">시작 시각</span>
-                                            <span className="modal_value">{formatDate(selectedCompletedMission.startedAt)}</span>
-                                        </div>
-                                        <div className="modal_info_item">
-                                            <span className="modal_label">종료 시각</span>
-                                            <span className="modal_value">{formatDate(selectedCompletedMission.endedAt)}</span>
-                                        </div>
-                                    </div>
-                                    <div className="modal_zone_section">
-                                        <p className="modal_zone_title">구역 현황</p>
-                                        {selectedCompletedMission.zones && selectedCompletedMission.zones.length > 0 ? (
-                                            <div className="modal_zone_list">
-                                                {selectedCompletedMission.zones.map(zone => (
-                                                    <div key={zone.id} className="modal_zone_item">
-                                                        <span className="modal_zone_name">{zone.zoneName}</span>
-                                                        <span className="modal_zone_operator">👤 {zone.operator || '미배정'}</span>
-                                                        <span className="modal_zone_robot">🤖 {zone.robotId || '미배정'}</span>
-                                                        <span className="modal_zone_status">
-                                                            {zone.status === 'COMPLETED' ? '완료' :
-                                                            zone.status === 'RUNNING' ? '진행중' :
-                                                            zone.status === 'ABORTED' ? '중단' : '대기'}
-                                                        </span>
-                                                    </div>
-                                                ))}
                                             </div>
-                                        ) : (
-                                            <p className="no_zone_text">구역 정보 없음</p>
-                                        )}
-                                    </div>
+                                        </div>
+                                    );
+                                })
+                            ) : (
+                                <div className="col-span-full rounded-2xl border border-dashed border-white/10 py-12 text-center font-mono text-sm text-ares-text/40">
+                                    등록된 미션이 없습니다.
                                 </div>
+                            )}
+                        </div>
+                    </div>
+                )}
+
+                {/* ─── 완료된 미션 ─── */}
+                {activeTab === "COMPLETED" && (
+                    <div className="mt-8">
+                        <h3 className="text-[15px] font-semibold text-ares-text">
+                            완료된 미션 이력 <span className="ml-1 font-mono text-safe">{completedMissions.length}</span>
+                        </h3>
+                        <div className="mt-5 grid grid-cols-[repeat(auto-fill,minmax(300px,1fr))] gap-5">
+                            {completedMissions.length > 0 ? (
+                                completedMissions.map((mission) => (
+                                    <div
+                                        key={mission.id}
+                                        onClick={() => setSelectedCompletedMission(mission)}
+                                        className="cursor-pointer rounded-2xl border border-white/8 bg-ares-panel p-5 opacity-80 backdrop-blur-[10px] transition-all duration-200 hover:-translate-y-0.5 hover:border-safe/40 hover:opacity-100"
+                                    >
+                                        <div className="mb-4 flex justify-between">
+                                            <span className="font-mono text-xs text-ares-text/40">{formatDate(mission.startedAt)}</span>
+                                            <button
+                                                onClick={(e) => deleteMissionHandler(mission.id, e)}
+                                                className={`${MINI_BTN} border-white/10 bg-white/4 text-ares-text/60 hover:border-danger/40 hover:text-danger`}
+                                            >
+                                                삭제
+                                            </button>
+                                        </div>
+                                        <p className="mb-5 text-base font-semibold leading-relaxed text-ares-text/80">
+                                            <strong className="text-ares-text">[{mission.sido} {mission.sigungu} {mission.dong}]</strong>
+                                            <br />
+                                            {mission.description}
+                                        </p>
+                                        <div className="flex items-center justify-between">
+                                            <span className="rounded-full bg-white/6 px-2.5 py-1 text-xs font-bold text-ares-text/60">상황 종료됨</span>
+                                            <span className="rounded-full border border-safe/40 bg-safe/12 px-2 py-0.5 text-[11px] font-bold text-safe">완료</span>
+                                        </div>
+                                    </div>
+                                ))
+                            ) : (
+                                <div className="col-span-full rounded-2xl border border-dashed border-white/10 py-12 text-center font-mono text-sm text-ares-text/40">
+                                    이전 완료 이력이 존재하지 않습니다.
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                )}
+            </div>
+
+            {/* ─── 완료 미션 상세 모달 ─── */}
+            {selectedCompletedMission && (
+                <div
+                    className="fixed inset-0 z-1000 flex items-center justify-center bg-black/70 backdrop-blur-sm"
+                    onClick={() => setSelectedCompletedMission(null)}
+                >
+                    <div
+                        className="max-h-[80vh] w-[520px] max-w-[90vw] overflow-y-auto rounded-[20px] border border-mint/25 bg-ares-surface shadow-[0_24px_48px_rgba(0,0,0,0.6)]"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="flex items-center justify-between border-b border-white/8 px-7 py-3">
+                            <h3 className="text-[17px] font-extrabold text-ares-text">미션 이력 상세</h3>
+                            <button
+                                className="flex size-7 cursor-pointer items-center justify-center rounded-full bg-white/6 text-base text-ares-text/60 transition-colors duration-200 hover:bg-mint/16 hover:text-mint"
+                                onClick={() => setSelectedCompletedMission(null)}
+                            >
+                                ×
+                            </button>
+                        </div>
+
+                        <div className="px-7 py-6">
+                            <div className="mb-6 grid grid-cols-2 gap-4 border-b border-white/8 pb-6">
+                                {[
+                                    ['지역', `${selectedCompletedMission.sido} ${selectedCompletedMission.sigungu} ${selectedCompletedMission.dong}`],
+                                    ['미션 정보', selectedCompletedMission.description],
+                                    ['시작 시각', formatDate(selectedCompletedMission.startedAt)],
+                                    ['종료 시각', formatDate(selectedCompletedMission.endedAt)],
+                                ].map(([label, value]) => (
+                                    <div key={label} className="flex flex-col gap-1">
+                                        <span className="font-mono text-[11px] font-bold uppercase tracking-[1px] text-ares-text/40">{label}</span>
+                                        <span className="text-sm font-semibold text-ares-text">{value}</span>
+                                    </div>
+                                ))}
+                            </div>
+
+                            <div className="flex flex-col gap-2.5">
+                                <p className="font-mono text-[13px] font-bold text-ares-text/60">구역 현황</p>
+                                {selectedCompletedMission.zones && selectedCompletedMission.zones.length > 0 ? (
+                                    <div className="flex flex-col gap-2">
+                                        {selectedCompletedMission.zones.map(zone => {
+                                            const st = ZONE_STATUS[zone.status] || { label: '대기', cls: 'border-white/15 bg-white/6 text-ares-text/60' };
+                                            return (
+                                                <div
+                                                    key={zone.id}
+                                                    className="flex items-center gap-2.5 rounded-[10px] border border-white/8 bg-white/3 px-4 py-3"
+                                                >
+                                                    <span className="flex-1 text-[13px] font-bold text-ares-text">{zone.zoneName}</span>
+                                                    <span className="text-xs text-ares-text/60">👤 {zone.operator || '미배정'}</span>
+                                                    <span className="text-xs text-ares-text/60">🤖 {zone.robotId || '미배정'}</span>
+                                                    <span className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${st.cls}`}>
+                                                        {st.label}
+                                                    </span>
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                ) : (
+                                    <p className="my-1 text-xs text-ares-text/40">구역 정보 없음</p>
+                                )}
                             </div>
                         </div>
-                    )}
+                    </div>
                 </div>
-            </div>
             )}
-
-            
         </div>
-        
     );
 }
 

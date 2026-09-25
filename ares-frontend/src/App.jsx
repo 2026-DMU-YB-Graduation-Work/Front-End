@@ -6,7 +6,7 @@ import Main from "./pages/Main";
 import Status from "./pages/Status";
 import Monitoring from "./pages/Monitoring";
 import Login from "./pages/Login";
-import Signup from "./pages/SignUp";
+import Signup from "./pages/Signup";
 import AuthSelect from "./pages/AuthSelect";
 import AdminList from "./pages/AdminList";
 import MissionAdd from "./pages/MissionAdd";
@@ -189,7 +189,6 @@ function App() {
           } 
         />
         </Routes>
-        <Footer />
       </BrowserRouter>
     </MissionProvider>
   );
