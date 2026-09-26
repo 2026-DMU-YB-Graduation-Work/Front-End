@@ -1,7 +1,11 @@
 import { useState } from "react";
-import "./Login.css";
 import { useNavigate } from "../router-hooks";
 import { API_URL } from "../config";
+import WebBackground from "../components/WebBackground";
+
+const LABEL = "mb-1.5 ml-0.5 font-mono text-xs font-bold tracking-[0.5px] text-ares-text/60";
+const INPUT =
+    "mb-[18px] w-full rounded-[10px] border border-white/15 bg-white/5 px-3.5 py-3 text-sm text-ares-text transition-all duration-200 placeholder:text-ares-text/35 focus:border-mint focus:shadow-[0_0_0_3px_rgba(0,215,204,0.15)] focus:outline-none";
 
 function Login({setUser, setIsLogin}){
     const [userid, setUserid] = useState("");
@@ -10,6 +14,7 @@ function Login({setUser, setIsLogin}){
     const [submitting, setSubmitting] = useState(false);
     const navigate = useNavigate();
 
+    // ─── 로직은 main 코드와 동일 ───
     const loginHandler = async (e) =>{
         e.preventDefault();
         if (submitting) return;
@@ -18,7 +23,7 @@ function Login({setUser, setIsLogin}){
 
         try{
             const response = await fetch(`${API_URL}/auth/login`, {
-                method: "POST", 
+                method: "POST",
                 headers: {"Content-Type":"application/json"},
                 body: JSON.stringify({
                     username:userid,
@@ -26,8 +31,6 @@ function Login({setUser, setIsLogin}){
                 })
             });
 
-           
-            
             if(response.ok){
                 const data = await response.json();
                 if (!data.token || !data.userId || !data.username || !data.role) {
@@ -52,26 +55,36 @@ function Login({setUser, setIsLogin}){
             setSubmitting(false);
         }
     }
+
     return(
-        <>
-            <div className="login_container">
-                <div className="login_wrap">
-                    <h2>ARES</h2>
-                    <p>승인된 시스템 관리자와 현장 운영자가 로그인할 수 있습니다.</p>
-                    <form onSubmit={loginHandler}>
-                        <label htmlFor="login-username">아이디</label>
-                        <input 
+        <div className="relative flex min-h-screen w-full items-center justify-center overflow-hidden bg-ares-bg">
+            <WebBackground />
+
+            <div className="relative w-full max-w-[380px] overflow-hidden rounded-[26px] border border-mint/34 bg-white/3 px-7 py-[34px] text-center">
+                {/* 스캔 라인 */}
+                <div className="pointer-events-none absolute inset-x-0 h-0.5 bg-linear-to-r from-transparent via-mint/34 to-transparent animate-scan" />
+
+                <h2 className="mb-2.5 text-[28px] font-black tracking-[2px] text-ares-text">ARES</h2>
+                <p className="mb-[30px] font-mono text-[13px] leading-relaxed tracking-[0.2px] text-ares-text/60">
+                    <span className="mr-1 text-mint">&gt;</span> 승인된 시스템 관리자와 현장 운영자가 로그인할 수 있습니다.
+                    <span className="text-mint animate-blink">_</span>
+                </p>
+
+                <form onSubmit={loginHandler} className="flex flex-col text-left">
+                    <label htmlFor="login-username" className={LABEL}>아이디</label>
+                    <input
                         id="login-username"
-                        type="text" 
+                        type="text"
                         value={userid}
                         onChange={(e)=>setUserid(e.target.value)}
                         placeholder="아이디를 입력하세요."
                         autoComplete="username"
                         required
-                        />
+                        className={INPUT}
+                    />
 
-                        <label htmlFor="login-password">비밀번호</label>
-                        <input 
+                    <label htmlFor="login-password" className={LABEL}>비밀번호</label>
+                    <input
                         id="login-password"
                         type="password"
                         value={password}
@@ -79,18 +92,23 @@ function Login({setUser, setIsLogin}){
                         placeholder="비밀번호를 입력하세요."
                         autoComplete="current-password"
                         required
-                        />
+                        className={INPUT}
+                    />
 
-                        {message && <p className="error" role="alert">{message}</p>}
-                        
-                        <button type="submit" className="login_submit" disabled={submitting}>{submitting ? "로그인 중..." : "로그인"}</button>
-                            
-                        
-                    </form>
-                    
-                </div>
+                    {message && (
+                        <p className="-mt-1.5 mb-3.5 font-mono text-xs text-danger" role="alert">{message}</p>
+                    )}
+
+                    <button
+                        type="submit"
+                        disabled={submitting}
+                        className="mt-1.5 w-full cursor-pointer rounded-[10px] bg-mint p-3.5 font-mono text-sm font-bold uppercase tracking-[1.5px] text-white transition-[background-color,scale] duration-200 hover:bg-mint-hover active:scale-98 disabled:cursor-wait disabled:opacity-60"
+                    >
+                        {submitting ? "로그인 중..." : "로그인"}
+                    </button>
+                </form>
             </div>
-        </>
+        </div>
     );
 }
 export default Login;
