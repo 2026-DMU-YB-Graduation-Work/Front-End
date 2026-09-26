@@ -1,291 +1,286 @@
-@import url('https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&display=swap');
+  .monitoring_container {
+    background-color: #f1f5f9;
+    min-height: calc(100vh - 80px);
+    padding: 40px;
+    box-sizing: border-box;
+  }
 
-.monitoring_container {
-  background-color: #0B0B0D;
-  min-height: calc(100vh - 80px);
-  padding: 40px;
-  box-sizing: border-box;
-  font-family: 'Sora', sans-serif;
-  color: rgba(245, 245, 247, 0.6);
-}
+  .monitoring_wrapper {
+    max-width: 1400px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+  }
 
-.monitoring_wrapper {
-  max-width: 1400px;
-  margin: 0 auto;
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
-}
+  .monitoring_status_header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background-color: #ffffff;
+    padding: 16px 24px;
+    border-radius: 12px; 
+    margin-bottom: 15px;
+    border: 1px solid #e9ecef;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+  }
+  .status_info_left {
+    display: flex;
+    align-items: center;
+    gap: 15px;
+  }
 
-/* ─── 상단 상태 헤더 ─────────────────────────────── */
-.monitoring_status_header {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px 20px;
-  background: rgba(255, 255, 255, 0.03);
-  padding: 16px 24px;
-  border-radius: 16px;
-  border: 1px solid rgba(0, 215, 204, 0.25);
-  backdrop-filter: blur(10px);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4);
-}
+  .unit_id_text {
+    margin: 0;
+    color: #3182ce;
+    font-size: 1.25rem;
+    font-weight: 700;
+  }
 
-.status_info_left {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 15px;
-  min-width: 0;
-}
+  .mission_id_text, .zone_id_text {
+    font-size: 14px;
+    color: #718096;
+    font-weight: 500;
+  }
 
-.unit_id_text {
-  margin: 0;
-  color: #00d7cc;
-  font-size: 1.2rem;
-  font-weight: 700;
-  font-family: 'IBM Plex Mono', monospace;
-}
-
-.mission_id_text, .zone_id_text {
-  font-size: 13px;
-  color: rgba(245, 245, 247, 0.45);
-  font-weight: 500;
-}
-
-/* ─── 컨트롤 버튼 ─────────────────────────────── */
+  /* ─── 컨트롤 버튼 공통 ──────────────────────────────────── */
 .status_control_right {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 12px;          /* 버튼 사이 간격 */
 }
 
 .ctrl_btn {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 8px 16px;
-  font-family: 'Sora', sans-serif;
-  border-radius: 999px;
-  font-size: 11px;
+  gap: 7px;
+  padding: 9px 18px;
+  border-radius: 8px;
+  font-size: 13px;
   font-weight: 600;
   cursor: pointer;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  background: rgba(255, 255, 255, 0.04);
-  color: rgba(245, 245, 247, 0.75);
-  transition: background 0.15s ease, color 0.15s ease;
+  border: none;
+  transition: background-color 0.18s ease, box-shadow 0.18s ease, transform 0.1s ease;
   white-space: nowrap;
   letter-spacing: 0.2px;
 }
-.ctrl_btn svg { flex-shrink: 0; }
+.ctrl_btn:active { transform: scale(0.97); }
+.ctrl_btn svg   { flex-shrink: 0; }
 
-.ctrl_btn_pause:hover { background: rgba(245, 166, 35, 0.14); border-color: rgba(245, 166, 35, 0.4); color: #f5a623; }
-.ctrl_btn_terminate:hover { background: rgba(255, 77, 109, 0.14); border-color: rgba(255, 77, 109, 0.4); color: #ff4d6d; }
 
-/* ─── 상단 3단 그리드 ─────────────────────────────── */
-.top_row {
-  display: grid;
-  grid-template-columns: 1.5fr 0.85fr 0.85fr;
-  gap: 24px;
-  align-items: stretch;
+.ctrl_btn_pause {
+  background-color: #d97706;   /* amber-600 */
+  color: #fff;
+  box-shadow: 0 2px 8px rgba(217, 119, 6, 0.25);
+}
+.ctrl_btn_pause:hover {
+  background-color: #b45309;   /* amber-700 */
+  box-shadow: 0 4px 14px rgba(217, 119, 6, 0.35);
 }
 
-/* 그리드 칸이 내용물(영상 등) 때문에 옆으로 밀려나지 않게 */
-.top_row > * { min-width: 0; }
-
-/* 카드 공통 - 다른 페이지의 .card와 섞이지 않게 범위 한정 */
-.monitoring_container .card,
-.sensor_card {
-  background: rgba(255, 255, 255, 0.03);
-  border-radius: 16px;
-  padding: 24px;
-  border: 1px solid rgba(0, 215, 204, 0.25);
-  backdrop-filter: blur(10px);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4);
-  box-sizing: border-box;
+.ctrl_btn_terminate {
+  background-color: #dc2626;
+  color: #fff;
+  box-shadow: 0 2px 8px rgba(220, 38, 38, 0.25);
+}
+.ctrl_btn_terminate:hover {
+  background-color: #b91c1c;
+  box-shadow: 0 4px 14px rgba(220, 38, 38, 0.35);
 }
 
-.monitoring_container .card > h4,
-.sensor_card > h3 {
-  margin: 0 0 20px;
-  color: #F5F5F7;
-  font-size: 15px;
-  font-weight: 600;
+
+
+  .top_row {
+    display: grid;
+    grid-template-columns: 1.8fr 1fr;
+    gap: 24px;
+  }
+
+  .bottom_row {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 24px;
+  }
+
+  .card {
+    background: white;
+    border-radius: 20px;
+    padding: 24px;
+    border: 1px solid #e2e8f0;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.03);
+  }
+
+
+  .video_main {
+    background-color: #2d3748;
+    border-radius: 20px;
+    aspect-ratio: 16 / 9;
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    transition: all 0.3s ease-in-out;
+  }
+
+  .video_main.fullscreen {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100vw;
+    height: 100vh;
+    z-index: 9999;
+    border-radius: 0;
+    background-color: #000;
+  }
+
+  .video_content {
+    color: #718096;
+    font-size: 18px;
+  }
+
+  .video_info_layer {
+    position: absolute;
+    top: 20px;
+    left: 20px;
+    right: 20px;
+    display: flex;
+    justify-content: space-between;
+    color: white;
+    font-size: 12px;
+  }
+
+  .video_bottom_layer {
+    position: absolute;
+    bottom: 20px;
+    left: 20px;
+    right: 20px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+  }
+
+  .timestamp { color: #a0aec0; font-size: 12px; }
+
+  .expand_btn {
+    background: rgba(255, 255, 255, 0.15);
+    border: none;
+    color: white;
+    padding: 8px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: 0.2s;
+  }
+
+  .expand_btn:hover { background: rgba(255, 255, 255, 0.3); }
+
+  .exit_full_text {
+    position: absolute;
+    top: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(0,0,0,0.5);
+    color: white;
+    border: 1px solid rgba(255,255,255,0.3);
+    padding: 8px 16px;
+    border-radius: 20px;
+    font-size: 12px;
+    cursor: pointer;
+  }
+
+
+  .section_label { color: #a0aec0; font-size: 10px; text-transform: uppercase; margin-bottom: 2px; }
+  .sensor_card { background: white; border-radius: 20px; padding: 24px; border: 1px solid #e2e8f0; }
+  .sensor_card>h3{
+    margin-bottom:20px;
+  }
+  .sensor_item { display: flex; justify-content: space-between; margin-bottom: 20px; font-size: 14px; }
+
+  .progress_bar { width: 100%; height: 8px; background: #edf2f7; border-radius: 10px; margin-top: 6px; }
+  .progress_fill { height: 100%; background: #4a5568; border-radius: 10px; }
+
+ 
+
+  .status_grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+  .status_tag { display: flex; justify-content: space-between; background: #f8fafc; padding: 8px 12px; border-radius: 8px; font-size: 12px; }
+
+
+  .controller_box { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 10px; }
+  .key_row { display: flex; gap: 8px; }
+  .key { width: 40px; height: 40px; border: 1px solid #e2e8f0; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-weight: bold; color: #4a5568; }
+  .key:disabled { opacity: 0.45; cursor: not-allowed; }
+  .robot_control_pad { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  .emergency_stop_btn { margin-top: 6px; padding: 9px 18px; border: 0; border-radius: 8px; background: #dc2626; color: white; font-weight: 800; cursor: pointer; }
+  .control_disabled_text { color: #b45309; font-size: 11px; margin: 2px 0 0; }
+  .control_status { margin: 8px 0 0; font-size: 12px; text-align: center; }
+  .control_status.error { color: #dc2626; }
+  .control_status.success { color: #15803d; }
+  .realtime_alert_stack { display: grid; gap: 8px; margin-bottom: 12px; }
+  .realtime_alert { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; border-radius: 10px; font-weight: 700; }
+  .obstacle_alert { background: #fff7ed; color: #c2410c; border: 1px solid #fdba74; }
+  .person_alert { background: #fef2f2; color: #b91c1c; border: 1px solid #fca5a5; }
+  .person_alert button { border: 0; background: transparent; color: inherit; font-size: 20px; cursor: pointer; }
+
+
+.flex_between { 
+  display: flex; 
+  justify-content: space-between; 
+  align-items: center; 
+  margin-bottom: 20px; 
 }
 
-/* ─── 영상 ─────────────────────────────── */
-.video_main {
-  background-color: #070709;
-  border: 1px solid rgba(0, 215, 204, 0.25);
-  border-radius: 16px;
-  aspect-ratio: 16 / 9;
-  width: 100%;
-  position: relative;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: center;
-  transition: all 0.3s ease-in-out;
+
+.flex_between > h4 {
+  margin-bottom: 0 !important; 
+  margin-top: 0;
 }
-
-.video_main img,
-.video_main video {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.video_main.fullscreen {
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: 100vw;
-  height: 100vh;
-  aspect-ratio: auto;
-  z-index: 9999;
-  border-radius: 0;
-  border: none;
-  background-color: #000;
-}
-
-.video_content {
-  color: rgba(245, 245, 247, 0.4);
-  font-size: 18px;
-}
-
-.video_info_layer {
-  position: absolute;
-  top: 20px;
-  left: 20px;
-  right: 20px;
-  display: flex;
-  justify-content: space-between;
-  color: white;
-  font-size: 12px;
-}
-
-.video_bottom_layer {
-  position: absolute;
-  bottom: 20px;
-  left: 20px;
-  right: 20px;
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-end;
-}
-
-.timestamp { color: rgba(245, 245, 247, 0.55); font-size: 12px; font-family: 'IBM Plex Mono', monospace; }
-
-.expand_btn {
-  background: rgba(255, 255, 255, 0.15);
-  border: none;
-  color: white;
-  padding: 8px;
-  border-radius: 8px;
-  cursor: pointer;
-  transition: 0.2s;
-}
-.expand_btn:hover { background: rgba(0, 215, 204, 0.35); }
-
-.exit_full_text {
-  position: absolute;
-  top: 20px;
-  left: 50%;
-  transform: translateX(-50%);
-  background: rgba(0, 0, 0, 0.5);
-  color: white;
-  border: 1px solid rgba(0, 215, 204, 0.5);
-  padding: 8px 16px;
-  border-radius: 20px;
-  font-size: 12px;
-  cursor: pointer;
-}
-
-/* ─── 센서 / 상태 ─────────────────────────────── */
-.monitoring_container .section_label {
-  color: rgba(245, 245, 247, 0.45);
-  font-family: 'IBM Plex Mono', monospace;
-  font-size: 10px;
-  letter-spacing: 0.5px;
-  text-transform: uppercase;
-  margin-bottom: 2px;
-}
-
-.sensor_item { display: flex; justify-content: space-between; margin-bottom: 20px; font-size: 14px; color: #F5F5F7; }
-
-.progress_bar { width: 100%; height: 8px; background: rgba(255, 255, 255, 0.08); border-radius: 10px; margin-top: 6px; overflow: hidden; }
-.progress_fill { height: 100%; border-radius: 10px; }
-
-.status_grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
-.status_tag { display: flex; justify-content: space-between; gap: 8px; background: rgba(255, 255, 255, 0.03); padding: 8px 12px; border-radius: 8px; font-size: 12px; color: #F5F5F7; }
-
-/* ─── 컨트롤러 키 ─────────────────────────────── */
-.controller_box { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 10px; }
-.key_row { display: flex; gap: 8px; }
-.key { width: 40px; height: 40px; border: 1px solid rgba(0, 215, 204, 0.3); border-radius: 8px; display: flex; align-items: center; justify-content: center; font-weight: bold; font-family: 'IBM Plex Mono', monospace; color: #00d7cc; background: rgba(0, 215, 204, 0.04); }
-
-/* ─── 공통 유틸 ─────────────────────────────── */
-.monitoring_container .flex_between {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 20px;
-}
-.monitoring_container .flex_between > h4 { margin: 0; }
 
 .robot_status_header {
   display: flex;
   align-items: center;
   gap: 10px;
 }
+  .text_red { color: #e53e3e; }
+  .text_green { color: #38a169; }
+  .active_badge { background: #2f855a; color: white; padding: 2px 8px; border-radius: 4px; font-size: 10px; }
 
-.text_red { color: #ff4d6d; }
-.text_green { color: #34d399; }
-.text_orange { color: #f5a623; }
+  .log_entry { padding: 10px; border-radius: 8px; background: #f8fafc; margin-bottom: 8px; }
+  .log_entry p { font-size: 12px; margin: 0; }
+  .log_entry span { font-size: 10px; color: #cbd5e0; display: block; text-align: right; }
 
-.active_badge { background: rgba(52, 211, 153, 0.12); color: #34d399; padding: 2px 10px; border-radius: 999px; font-size: 10px; font-family: 'IBM Plex Mono', monospace; font-weight: 600; }
-.inactive_badge { background: rgba(255, 255, 255, 0.06); color: rgba(245, 245, 247, 0.45); padding: 2px 10px; border-radius: 999px; font-size: 10px; font-family: 'IBM Plex Mono', monospace; font-weight: 600; }
+  .card>h4{
+    margin-bottom:20px;
+  }
 
-/* ─── 로그 ─────────────────────────────── */
-.log_entry { padding: 10px; border-radius: 8px; background: rgba(255, 255, 255, 0.03); margin-bottom: 8px; }
-.log_entry p { font-size: 12px; margin: 0; color: #F5F5F7; }
-.log_entry span { font-size: 10px; color: rgba(245, 245, 247, 0.4); display: block; text-align: right; font-family: 'IBM Plex Mono', monospace; }
-.log_entry.red p { color: #ff4d6d; }
-.log_entry.blue p { color: #00d7cc; }
-.log_entry.orange p { color: #f5a623; }
-.log_entry.green p { color: #34d399; }
+  .battery_section{
+    margin-bottom:30px;
+  }
 
-/* ─── 배터리 / 정보 ─────────────────────────────── */
-.battery_section { margin-bottom: 30px; }
+  .info_item{
+    margin-bottom:20px;
+  }
 
-/* Main.css의 .info_item(배너)과 이름이 같아서 범위 한정 */
-.monitoring_container .info_item { margin-bottom: 20px; }
-
-.info-item {
+/* Keep the existing controller mounted so full-screen mode shares its STOP,
+   keyboard state and command receipt handling. */
+.robot_control_card.fullscreen_control {
+  position: fixed;
+  right: 16px;
+  top: 60px;
+  z-index: 10000;
+  width: min(330px, calc(100vw - 32px));
+  max-height: calc(100dvh - 140px);
+  overflow-y: auto;
+  box-sizing: border-box;
+}
+.fullscreen_control .robot_control_pad {
   display: flex;
-  justify-content: space-between;
-  font-size: 13px;
-  color: rgba(245, 245, 247, 0.45);
-  margin-bottom: 12px;
+  flex-direction: column;
+  align-items: center;
 }
-.info-item strong {
-  color: #F5F5F7;
-  font-family: 'IBM Plex Mono', monospace;
-  font-weight: 500;
-}
-
-/* ─── 반응형 ─────────────────────────────── */
-@media (max-width: 1200px) {
-  .top_row { grid-template-columns: 1fr 1fr; }
-  .top_row > :first-child { grid-column: 1 / -1; }
-}
-
-@media (max-width: 768px) {
-  .monitoring_container { padding: 20px 16px; }
-  .top_row { grid-template-columns: 1fr; }
-  .monitoring_status_header { flex-direction: column; align-items: flex-start; }
-  .status_control_right { width: 100%; }
-  .ctrl_btn { flex: 1; justify-content: center; }
+.fullscreen_control .emergency_stop_btn {
+  order: -1;
+  position: sticky;
+  top: 0;
+  z-index: 1;
 }

@@ -1,124 +1,89 @@
-@import url('https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600;700&display=swap');
-
-/* 전체 컨테이너 */
 .patientList_container {
-    padding: 0;
-    background-color: transparent;
-    border-radius: 8px;
-    font-family: 'Sora', sans-serif;
+    padding: 20px;
+    background: #f8f9fa;
+    border-radius: 15px;
+    min-width: 0;
 }
-
-/* 필터 버튼 그룹 (Sticky Header) */
-.filter_group {
+.patientList_controls {
     display: flex;
-    gap: 8px;
-    margin-bottom: 12px;
-    padding: 10px 12px;
-    position: sticky;
-    top: 0;
-    z-index: 10;
-    background: rgba(255, 255, 255, 0.9);
-    backdrop-filter: blur(8px);
-    border: 1px solid rgba(0, 0, 0, 0.06);
-    border-radius: 10px;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: 12px;
 }
-
-.filter_group button {
-    padding: 6px 14px;
-    border-radius: 999px;
-    border: 1px solid rgba(0, 0, 0, 0.08);
-    background: rgba(0, 0, 0, 0.02);
-    color: #7f8a90;
-    font-family: 'IBM Plex Mono', monospace;
-    font-size: 11px;
-    font-weight: 600;
-    cursor: pointer;
-    transition: all 0.15s ease;
-}
-
-.filter_group button:hover {
-    background: rgba(0, 215, 204, 0.08);
-    color: #00a39b;
-    border-color: rgba(0, 215, 204, 0.35);
-}
-
-.filter_group button.btn_active {
-    background: rgba(0, 215, 204, 0.14);
-    color: #00a39b;
-    border-color: rgba(0, 215, 204, 0.45);
-    font-weight: 700;
-}
-
-/* 환자 카드 리스트 영역 */
-.cards_wrapper {
+.patientList_controls label {
     display: flex;
     flex-direction: column;
-    gap: 8px;
-}
-
-.patient_card {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding: 12px 16px;
-    background: rgba(0, 0, 0, 0.02);
-    border-radius: 10px;
-    border: 1px solid rgba(0, 0, 0, 0.05);
-    transition: all 0.15s ease;
-    cursor: pointer;
-}
-
-.patient_card:hover {
-    background: rgba(0, 215, 204, 0.06);
-    border-color: rgba(0, 215, 204, 0.3);
-    transform: translateY(-1px);
-}
-
-.patient_card:hover .info h3 {
-    color: #00a39b;
-}
-
-/* 정보 텍스트 스타일링 */
-.info h3 {
-    margin: 0 0 4px 0;
-    font-size: 14px;
+    gap: 6px;
+    color: #334155;
+    font-size: 13px;
     font-weight: 600;
-    color: #1c2226;
 }
-
-.info p {
-    margin: 0;
-    font-family: 'IBM Plex Mono', monospace;
-    font-size: 11px;
-    color: #7f8a90;
-    letter-spacing: 0.3px;
+.patientList_search { flex: 1 1 220px; }
+.patientList_controls input,
+.patientList_controls select,
+.patientList_pager button {
+    min-height: 40px;
+    padding: 8px 12px;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    background: white;
+    color: #1e293b;
+    font: inherit;
 }
-
-/* 상태 배지 */
-.badge {
-    padding: 4px 10px;
-    border-radius: 999px;
-    font-family: 'IBM Plex Mono', monospace;
-    font-size: 10px;
-    font-weight: 700;
-    letter-spacing: 0.5px;
-    display: inline-block;
+.patientList_controls input { min-width: 0; width: 100%; box-sizing: border-box; }
+.patientList_guidance {
+    font-size: 12px;
+    line-height: 1.6;
+    color: #475569;
+    margin: 12px 0;
 }
-
-.badge.위급 {
-    background-color: rgba(255, 77, 109, 0.12);
-    color: #e0355a;
-    border: 1px solid rgba(255, 77, 109, 0.4);
+.patientList_count { color: #334155; font-size: 13px; margin: 12px 0; }
+.patientList_unassessed { color: #92400e; background: #fffbeb; padding: 8px 10px; border-radius: 6px; font-size: 12px; }
+.patientList_pending_filter { display: flex; align-items: center; gap: 6px; margin: 10px 0; font-size: 13px; }
+.patientList_records {
+    max-height: min(540px, 60vh);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    background: white;
 }
-
-.badge.주의 {
-    background-color: rgba(251, 191, 36, 0.15);
-    color: #b7791f;
-    border: 1px solid rgba(251, 191, 36, 0.4);
+.patientList_rows { list-style: none; margin: 0; padding: 0; }
+.patientList_row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 10px 16px;
+    padding: 12px 14px;
+    align-items: center;
+    border-bottom: 1px solid #e2e8f0;
+    overflow-wrap: anywhere;
 }
-
-.badge.양호 {
-    background-color: rgba(52, 211, 153, 0.12);
-    color: #1f9d6c;
-    border: 1px solid rgba(52, 211, 153, 0.35);
+.patientList_row:last-child { border-bottom: 0; }
+.patientList_identity,
+.patientList_details { display: flex; flex-direction: column; gap: 4px; }
+.patientList_details { grid-column: 1 / -1; grid-row: 2; }
+.patientList_priority { grid-column: 2; grid-row: 1; }
+.patientList_identity strong { color: #1e293b; font-size: 14px; }
+.patientList_identity span,
+.patientList_details { color: #475569; font-size: 12px; line-height: 1.4; }
+.patientList_priority {
+    color: #1e40af;
+    background: #eff6ff;
+    padding: 7px 9px;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 600;
+}
+.patientList_pending { color: #475569; background: #f1f5f9; }
+.patientList_empty { padding: 24px 12px; text-align: center; color: #64748b; }
+.patientList_pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; margin-top: 14px; }
+.patientList_pager span { color: #334155; font-size: 13px; }
+.patientList_pager button { cursor: pointer; }
+.patientList_pager button:disabled { opacity: 0.45; cursor: default; }
+.patientList_container :focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
+@media (max-width: 640px) {
+    .patientList_container { padding: 12px; }
+    .patientList_row { grid-template-columns: minmax(0, 1fr) auto; }
+    .patientList_details { grid-column: 1 / -1; grid-row: 2; }
+    .patientList_priority { max-width: 140px; }
 }
