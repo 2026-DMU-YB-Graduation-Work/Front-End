@@ -262,11 +262,12 @@ function Main({ isLive, selection, user, resetSelection }) {
               </div>
             </div>
           </div>
-
-          <div className="box_card map_panel">
-            <Robot3DView robotId={selection?.robotId} />
-          </div>
         </div>  
+
+        <div className="h-[500px] w-full">
+          <Robot3DView robotId={selection?.robotId} />
+        </div>
+
 
         
         <div className="layout_grid mid_section">
