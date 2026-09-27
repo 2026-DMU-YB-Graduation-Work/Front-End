@@ -1,6 +1,5 @@
 import { BrowserRouter, Routes, Route, Navigate } from "./router";
 import React, {useCallback, useState, useEffect} from 'react';
-import "./App.css";
 import Header from "./components/Header";
 import Footer from "./components/Footer";
 import Main from "./pages/Main";
@@ -153,51 +152,57 @@ function App() {
   //연결 종료
   const resetSelection = () => {
     setSelection({ missionId: null , zoneId: null, robotId: null });
-    sessionStorage.removeItem("current_selection"); 
+    sessionStorage.removeItem("current_selection");
     sessionStorage.removeItem("temp_select_step");
   };
 
   const hasSelection = Boolean(selection.missionId && selection.zoneId && selection.robotId);
-  const assignmentLoading = isLogin && userRole === "OPERATOR" && !assignmentReady;
-  const loadingView = <div className="route_loading">배정 정보를 확인하고 있습니다...</div>;
+  // 로그인 직후에는 userRole state가 useEffect에서 늦게 채워진다.
+  // Login이 localStorage에 역할을 먼저 저장하므로, 그 값을 바로 읽어 첫 렌더부터 올바르게 라우팅한다.
+  const role = isLogin ? (userRole || localStorage.getItem("userRole")) : null;
+  const assignmentLoading = isLogin && role === "OPERATOR" && !assignmentReady;
+
+  // 배정 정보 확인 중 화면
+  const loadingView = (
+    <div className="flex min-h-[calc(100vh-80px)] flex-col items-center justify-center gap-4 bg-ares-bg">
+      <div className="size-10 rounded-full border-[3px] border-white/10 border-t-mint animate-spin" />
+      <p className="font-mono text-sm text-ares-text/60">배정 정보를 확인하고 있습니다...</p>
+    </div>
+  );
 
 
   return (
     <MissionProvider authKey={isLogin ? localStorage.getItem("token") : ""}>
 
-      <BrowserRouter> 
+      <BrowserRouter>
         <Header user={user} setUser={setUser} setIsLogin={setIsLogin} isLogin={isLogin}
           beforeLogout={stopBeforeLogout} />
         <SyncStatusBanner />
 
-        
-
         <Routes>
 
-          
-
-          <Route 
-            path="/missionadd" 
-            element={isLogin && userRole === "ADMIN" ? <MissionAdd /> : <Navigate to="/" />} 
+          <Route
+            path="/missionadd"
+            element={isLogin && role === "ADMIN" ? <MissionAdd /> : <Navigate to="/" />}
           />
 
-          <Route 
-            path="/robotadd" 
-            element={isLogin && userRole === "ADMIN" ? <RobotAdd /> : <Navigate to="/" />} 
+          <Route
+            path="/robotadd"
+            element={isLogin && role === "ADMIN" ? <RobotAdd /> : <Navigate to="/" />}
           />
 
           <Route path="/authselect" element={!isLogin ? <AuthSelect /> : <Navigate to="/" />} />
 
-          <Route path="/signup" 
+          <Route path="/signup"
                 element={!isLogin ? <Signup /> : <Navigate to="/" />} />
 
           <Route path="/login" element={!isLogin ? <Login setUser={setUser} setIsLogin={setIsLogin}/> : <Navigate to="/" />} />
-        
-          
-          <Route path="/select" element={ 
+
+
+          <Route path="/select" element={
             isLogin ? (
-              userRole === "ADMIN" ? (
-                <Navigate to="/" /> 
+              role === "ADMIN" ? (
+                <Navigate to="/" />
               ) : (
                 assignmentLoading ? loadingView : hasSelection ? <Navigate to="/" /> : <MissionRobotSelect setSelection={setSelection} />
               )
@@ -206,8 +211,8 @@ function App() {
 
           <Route path="/" element={
             isLogin ? (
-              userRole === "ADMIN" ? (
-                <MissionAdd /> // 시스템 관리자는 미션 등록이 메인
+              role === "ADMIN" ? (
+                <Navigate to="/missionadd" /> // 시스템 관리자는 미션 등록 페이지로 이동
               ) : (
                 assignmentLoading ? loadingView : hasSelection ? (
                   <Main
@@ -217,7 +222,7 @@ function App() {
                     resetSelection={resetSelection}
                   />
                 ) : (
-                  <Navigate to="/select" /> 
+                  <Navigate to="/select" />
                 )
               )
             ) : (
@@ -225,11 +230,11 @@ function App() {
             )
           } />
 
-          <Route path="/status" 
-                element={!isLogin ? <Navigate to="/login" /> : userRole === "ADMIN" ? <Status allowAll /> : assignmentLoading ? loadingView : hasSelection ? <Status missionId={selection.missionId} /> : <Navigate to="/select" />} />
-          <Route path="/monitoring" 
-            element={ !isLogin ? <Navigate to="/login" /> : userRole === "ADMIN" ? <Navigate to="/admin/control" /> : assignmentLoading ? loadingView : hasSelection ? (
-            <Monitoring 
+          <Route path="/status"
+                element={!isLogin ? <Navigate to="/login" /> : role === "ADMIN" ? <Status allowAll /> : assignmentLoading ? loadingView : hasSelection ? <Status missionId={selection.missionId} /> : <Navigate to="/select" />} />
+          <Route path="/monitoring"
+            element={ !isLogin ? <Navigate to="/login" /> : role === "ADMIN" ? <Navigate to="/admin/control" /> : assignmentLoading ? loadingView : hasSelection ? (
+            <Monitoring
               isLive={isLive}
               selection={selection} // 로봇 정보 표시용
               resetSelection={resetSelection} // 연결 종료용
@@ -237,32 +242,39 @@ function App() {
               stopStream={stopStream}/>
             ) : <Navigate to="/select" />} />
 
-          <Route path="/adminlist" 
-                element={isLogin && userRole === "ADMIN" ? <AdminList /> : <Navigate to="/" />}/>
-                      
-        <Route 
-          path="/admin/control" 
-          element={
-            isLogin ? (
-              userRole === "ADMIN" ? (
-                <AdminControl />
+          <Route path="/adminlist"
+                element={isLogin && role === "ADMIN" ? <AdminList /> : <Navigate to="/" />}/>
+
+          <Route
+            path="/admin/control"
+            element={
+              isLogin ? (
+                role === "ADMIN" ? (
+                  <AdminControl />
+                ) : (
+                  <Navigate to="/" /> // 일반 대원이 접근하면 메인으로 튕겨냄
+                )
               ) : (
-                <Navigate to="/" /> // 일반 대원이 접근하면 메인으로 튕겨냄
+                <Navigate to="/login" /> // 로그인 안 했으면 로그인 창으로 튕겨냄
               )
-            ) : (
-              <Navigate to="/login" /> // 로그인 안 했으면 로그인 창으로 튕겨냄
-            )
-          } 
-        />
-        <Route path="*" element={
-          <main className="not_found_page">
-            <h2>페이지를 찾을 수 없습니다.</h2>
-            <p>주소를 확인하거나 ARES 홈으로 돌아가세요.</p>
-            <a href="/">홈으로 이동</a>
-          </main>
-        } />
+            }
+          />
+
+          {/* 404 */}
+          <Route path="*" element={
+            <main className="flex min-h-[calc(100vh-80px)] flex-col items-center justify-center gap-3 bg-ares-bg px-6 text-center">
+              <span className="font-mono text-5xl font-black tracking-[4px] text-mint">404</span>
+              <h2 className="text-xl font-bold text-ares-text">페이지를 찾을 수 없습니다.</h2>
+              <p className="font-mono text-[13px] text-ares-text/55">주소를 확인하거나 ARES 홈으로 돌아가세요.</p>
+              <a
+                href="/"
+                className="mt-3 rounded-lg border border-mint/40 px-5 py-2.5 font-mono text-xs font-bold tracking-[1px] text-mint transition-colors duration-200 hover:bg-mint/10"
+              >
+                홈으로 이동
+              </a>
+            </main>
+          } />
         </Routes>
-        <Footer />
       </BrowserRouter>
     </MissionProvider>
   );

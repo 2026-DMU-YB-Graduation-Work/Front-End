@@ -3,6 +3,14 @@ import axios from 'axios';
 import { API_URL } from '../config';
 import { createControlSessionId, isMovementShortcut } from '../utils/control';
 
+// ─── 공통 스타일 ──────────────────────────────────────────
+// touch-none: 누르고 있는 동안 화면이 스크롤되며 pointer 이벤트가 끊기지 않게 함
+const KEY =
+    'relative flex size-14 cursor-pointer touch-none select-none flex-col items-center justify-center rounded-xl border border-mint/35 bg-mint/8 font-mono text-lg font-extrabold text-mint transition-all duration-100 ' +
+    'enabled:hover:border-mint enabled:hover:bg-mint/16 enabled:active:scale-95 enabled:active:bg-mint/30 enabled:active:shadow-[0_0_16px_rgba(0,215,204,0.35)] ' +
+    'disabled:cursor-not-allowed disabled:border-white/10 disabled:bg-white/3 disabled:text-ares-text/35';
+const KEY_HINT = 'mt-0.5 text-[9px] font-medium tracking-normal opacity-70';
+
 const vectorCommand = (x, y) => {
     const magnitude = Math.hypot(x, y);
     if (magnitude === 0) return null;
@@ -21,6 +29,7 @@ const commandForKeys = (pressedKeys) => {
     return null;
 };
 
+// ─── 로직은 main 코드와 동일 ───
 const ScopedRobotController = ({ robotId, disabled = false, onStatus = () => {} }) => {
     const [stopState, setStopState] = useState(null);
     const stopStateRef = useRef(null);
@@ -231,33 +240,77 @@ const ScopedRobotController = ({ robotId, disabled = false, onStatus = () => {} 
     };
 
     return (
-        <div className="robot_control_pad" aria-label="로봇 수동 조종기">
-            <button type="button" className="key" disabled={movementDisabled}
-                aria-label="전진" onPointerDown={(e) => startPointerCommand(e, 'WALK')}
-                onPointerUp={stopPointerCommand} onPointerCancel={stopPointerCommand}>W</button>
-            <div className="key_row">
-                <button type="button" className="key" disabled={movementDisabled}
-                    aria-label="좌측 평행이동" onPointerDown={(e) => startPointerCommand(e, 'MOVE_VECTOR:0.000,-1.000')}
-                    onPointerUp={stopPointerCommand} onPointerCancel={stopPointerCommand}>Q</button>
-                <button type="button" className="key" disabled={movementDisabled}
-                    aria-label="좌회전" onPointerDown={(e) => startPointerCommand(e, 'TURN_LEFT')}
-                    onPointerUp={stopPointerCommand} onPointerCancel={stopPointerCommand}>A</button>
-                <button type="button" className="key" disabled={movementDisabled}
-                    aria-label="후진" onPointerDown={(e) => startPointerCommand(e, 'BACKWARD')}
-                    onPointerUp={stopPointerCommand} onPointerCancel={stopPointerCommand}>S</button>
-                <button type="button" className="key" disabled={movementDisabled}
-                    aria-label="우회전" onPointerDown={(e) => startPointerCommand(e, 'TURN_RIGHT')}
-                    onPointerUp={stopPointerCommand} onPointerCancel={stopPointerCommand}>D</button>
-                <button type="button" className="key" disabled={movementDisabled}
-                    aria-label="우측 평행이동" onPointerDown={(e) => startPointerCommand(e, 'MOVE_VECTOR:0.000,1.000')}
-                    onPointerUp={stopPointerCommand} onPointerCancel={stopPointerCommand}>E</button>
+        <div className="flex flex-col items-stretch gap-4" aria-label="로봇 수동 조종기">
+            {/* 방향키 패드 */}
+            <div className={`flex flex-col items-center gap-2 transition-opacity duration-200 ${movementDisabled ? 'opacity-45' : ''}`}>
+                <button type="button" className={KEY} disabled={movementDisabled}
+                    aria-label="전진" onPointerDown={(e) => startPointerCommand(e, 'WALK')}
+                    onPointerUp={stopPointerCommand} onPointerCancel={stopPointerCommand}>
+                    W<span className={KEY_HINT}>전진</span>
+                </button>
+                <div className="flex gap-2">
+                    <button type="button" className={KEY} disabled={movementDisabled}
+                        aria-label="좌측 평행이동" onPointerDown={(e) => startPointerCommand(e, 'MOVE_VECTOR:0.000,-1.000')}
+                        onPointerUp={stopPointerCommand} onPointerCancel={stopPointerCommand}>
+                        Q<span className={KEY_HINT}>좌이동</span>
+                    </button>
+                    <button type="button" className={KEY} disabled={movementDisabled}
+                        aria-label="좌회전" onPointerDown={(e) => startPointerCommand(e, 'TURN_LEFT')}
+                        onPointerUp={stopPointerCommand} onPointerCancel={stopPointerCommand}>
+                        A<span className={KEY_HINT}>좌회전</span>
+                    </button>
+                    <button type="button" className={KEY} disabled={movementDisabled}
+                        aria-label="후진" onPointerDown={(e) => startPointerCommand(e, 'BACKWARD')}
+                        onPointerUp={stopPointerCommand} onPointerCancel={stopPointerCommand}>
+                        S<span className={KEY_HINT}>후진</span>
+                    </button>
+                    <button type="button" className={KEY} disabled={movementDisabled}
+                        aria-label="우회전" onPointerDown={(e) => startPointerCommand(e, 'TURN_RIGHT')}
+                        onPointerUp={stopPointerCommand} onPointerCancel={stopPointerCommand}>
+                        D<span className={KEY_HINT}>우회전</span>
+                    </button>
+                    <button type="button" className={KEY} disabled={movementDisabled}
+                        aria-label="우측 평행이동" onPointerDown={(e) => startPointerCommand(e, 'MOVE_VECTOR:0.000,1.000')}
+                        onPointerUp={stopPointerCommand} onPointerCancel={stopPointerCommand}>
+                        E<span className={KEY_HINT}>우이동</span>
+                    </button>
+                </div>
             </div>
-            <button type="button" className="emergency_stop_btn" disabled={stopState === 'pending'} onClick={emergencyStop}>
+
+            {/* 긴급 정지 — 이동이 잠겨 있어도 항상 누를 수 있어야 함 */}
+            <button
+                type="button"
+                disabled={stopState === 'pending'}
+                onClick={emergencyStop}
+                className={`flex w-full cursor-pointer items-center justify-center gap-2.5 rounded-xl border-2 py-3.5 font-mono text-sm font-extrabold tracking-[2px] transition-all duration-200 active:scale-[0.98] disabled:cursor-wait ${
+                    stopState === 'pending'
+                        ? 'border-warning/60 bg-warning/15 text-warning'
+                        : stopState === 'failed'
+                            ? 'border-danger bg-danger/25 text-white shadow-[0_0_24px_rgba(255,77,109,0.45)] animate-pulse'
+                            : 'border-danger bg-danger/85 text-white shadow-[0_0_20px_rgba(255,77,109,0.3)] hover:bg-danger hover:shadow-[0_0_28px_rgba(255,77,109,0.5)]'
+                }`}
+            >
+                {stopState === 'pending' ? (
+                    <span className="inline-block size-4 shrink-0 rounded-full border-2 border-warning/30 border-t-warning animate-spin" />
+                ) : (
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                        <path d="M7.86 2h8.28L22 7.86v8.28L16.14 22H7.86L2 16.14V7.86L7.86 2z" />
+                    </svg>
+                )}
                 {stopState === 'pending' ? '착지·정렬 중…' : stopState === 'failed' ? '긴급 정지 재시도' : '긴급 정지'}
             </button>
-            <p className="control_disabled_text">긴급 정지는 발을 착지하고 중립으로 정렬합니다. 모터 전원 차단이 아니며 완료까지 시간이 걸릴 수 있습니다.</p>
-            {stopState === 'failed' && <p role="alert">정지 확인 실패로 이동이 잠겼습니다. 긴급 정지를 다시 요청하세요.</p>}
-            {disabled && <p className="control_disabled_text">센서 연결과 모터 준비가 확인되면 조종할 수 있습니다.</p>}
+
+            <p className="text-center font-mono text-[11px] leading-relaxed text-ares-text/45">긴급 정지는 발을 착지하고 중립으로 정렬합니다. 모터 전원 차단이 아니며 완료까지 시간이 걸릴 수 있습니다.</p>
+            {stopState === 'failed' && (
+                <p role="alert" className="rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-center font-mono text-[11px] font-bold text-danger">
+                    정지 확인 실패로 이동이 잠겼습니다. 긴급 정지를 다시 요청하세요.
+                </p>
+            )}
+            {disabled && (
+                <p className="rounded-lg border border-warning/30 bg-warning/8 px-3 py-2 text-center font-mono text-[11px] text-warning">
+                    센서 연결과 모터 준비가 확인되면 조종할 수 있습니다.
+                </p>
+            )}
         </div>
     );
 };
