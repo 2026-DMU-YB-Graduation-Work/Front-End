@@ -3,6 +3,20 @@ import { useNavigate } from '../router-hooks';
 import './MissionRobotSelect.css';
 import { useMissions } from '../context/MissionContext';
 
+function assignmentErrorMessage(error) {
+  const status = error.response?.status;
+  if (!error.response) return '서버에 연결하지 못했습니다. 네트워크와 서버 실행 상태를 확인해주세요.';
+  if (status === 401) return '로그인이 만료되었습니다. 다시 로그인해주세요.';
+  if (status === 403) return '로봇을 배정할 권한이 없습니다. 계정 권한을 확인해주세요.';
+  if (status >= 400 && status < 500) {
+    const data = error.response.data;
+    const message = typeof data === 'string' ? data : data?.message || data?.error;
+    if (typeof message === 'string' && message.trim()) return message.trim();
+    if (status === 409) return '로봇 또는 구역의 배정 조건이 변경되었습니다. 최신 상태를 확인한 뒤 다시 선택해주세요.';
+  }
+  return '서버에서 로봇 배정을 처리하지 못했습니다. 잠시 후 다시 시도해주세요.';
+}
+
 function MissionRobotSelect({ setSelection }) {
   const navigate = useNavigate();
   const { 
@@ -82,7 +96,8 @@ function MissionRobotSelect({ setSelection }) {
         } catch (error) {
           sessionStorage.removeItem('assignment_pending');
           console.error("배정 API 호출 실패:", error);
-          alert("서버 통신 중 오류가 발생했습니다.");
+          alert(assignmentErrorMessage(error));
+          void Promise.allSettled([fetchMissions(), fetchAvailableRobots()]);
           return;
         } finally {
           assigningRef.current = false;
