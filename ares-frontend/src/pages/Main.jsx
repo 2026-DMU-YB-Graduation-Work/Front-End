@@ -275,6 +275,19 @@ function Main({ isLive, selection, user, resetSelection }) {
                 <span className={META_VALUE}>{currentTime}</span>
               </div>
             </div>
+          </div>
+        </div>  
+
+        <div className="h-[500px] w-full">
+          <Robot3DView robotId={selection?.robotId} />
+        </div>
+
+
+        
+        <div className="layout_grid mid_section">
+          <div className="box_card stream_area">
+            <MainVideoPreview key={`${selection.robotId}:${isLive}`}
+              robotId={selection.robotId} active={isLive} />
 
           <div className="box_card map_panel">
             <Robot3DView robotId={selection?.robotId} />
