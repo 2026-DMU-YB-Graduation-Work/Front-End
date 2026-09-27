@@ -11,10 +11,9 @@ import useSurvivors from '../hooks/useSurvivors';
 import WebBackground from '../components/WebBackground';
 import Robot3DView from '../components/Robot3DView';
 
-
 // ─── 공통 스타일 ──────────────────────────────────────────
 const PANEL = 'rounded-2xl border border-white/8 bg-ares-panel backdrop-blur-[10px] shadow-[0_12px_32px_rgba(0,0,0,0.35)]';
-const SECTION_TITLE = 'mb-4 font-mono text-xs font-bold uppercase tracking-[1.5px] text-ares-text/60';
+const SECTION_TITLE = 'font-mono text-xs font-bold uppercase tracking-[1.5px] text-ares-text/60';
 const META_LABEL = 'font-mono text-[10px] font-bold tracking-[1.5px] text-ares-text/40';
 const META_VALUE = 'font-mono text-sm font-bold text-ares-text';
 
@@ -54,7 +53,6 @@ function RatioItem({ tone, label, value, percent }) {
     </div>
   );
 }
-
 
 function MainVideoPreview({ active, robotId }) {
   const [status, setStatus] = useState('connecting');
@@ -275,25 +273,30 @@ function Main({ isLive, selection, user, resetSelection }) {
                 <span className={META_VALUE}>{currentTime}</span>
               </div>
             </div>
-          </div>
-        </div>  
 
-        <div className="h-[500px] w-full">
-          <Robot3DView robotId={selection?.robotId} />
+            <div className="flex shrink-0 gap-2">
+              <button
+                className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-warning/45 bg-warning/10 px-4 py-2.5 font-mono text-xs font-bold text-warning transition-colors duration-200 hover:bg-warning/20"
+                onClick={handleAbortZone}
+              >
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor">
+                  <rect x="5" y="3" width="4" height="18" rx="1"/>
+                  <rect x="15" y="3" width="4" height="18" rx="1"/>
+                </svg>
+                구역 탐색 중단
+              </button>
+              <button
+                className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-safe/45 bg-safe/10 px-4 py-2.5 font-mono text-xs font-bold text-safe transition-colors duration-200 hover:bg-safe/20"
+                onClick={handleCompleteZone}
+              >
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                  <polyline points="20 6 9 17 4 12"/>
+                </svg>
+                구역 탐색 종료
+              </button>
+            </div>
+          </div>
         </div>
-        {/* </div> */}
-
-
-{/*         
-        <div className="layout_grid mid_section">
-          <div className="box_card stream_area">
-            <MainVideoPreview key={`${selection.robotId}:${isLive}`}
-              robotId={selection.robotId} active={isLive} />
-
-          <div className="box_card map_panel">
-            <Robot3DView robotId={selection?.robotId} />
-          </div>
-        </div> */}
 
         {/* ─── 상단: 통계 + 탐색 위치 ─── */}
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
@@ -309,8 +312,8 @@ function Main({ isLive, selection, user, resetSelection }) {
               />
             </div>
 
-            <div className={`${PANEL} flex flex-col gap-4 p-5`}>
-              <p className={SECTION_TITLE + ' mb-0'}>Detection data 탐지 데이터 품질</p>
+            <div className={`${PANEL} flex flex-1 flex-col justify-evenly gap-4 p-5`}>
+              <p className={SECTION_TITLE}>Detection data 탐지 데이터 품질</p>
               <RatioItem tone="blue" label="상대 좌표 포함" value={`${coordinatePercent}%`} percent={coordinatePercent} />
               <RatioItem tone="green" label="신뢰도 포함" value={`${confidencePercent}%`} percent={confidencePercent} />
               <RatioItem tone="orange" label="의료 상태 판정" value="제공 안 함" />
@@ -318,7 +321,13 @@ function Main({ isLive, selection, user, resetSelection }) {
           </div>
 
           <div className={`${PANEL} flex flex-col gap-3 p-6`}>
-            <h3 className={SECTION_TITLE + ' mb-1'}>탐색 위치</h3>
+            <h3 className={`${SECTION_TITLE} mb-1`}>탐색 위치</h3>
+            <div className="relative min-h-[400px] flex-1 overflow-hidden rounded-xl border border-white/8 bg-ares-video">
+              <div className="absolute inset-0">
+                <Robot3DView robotId={selection?.robotId} />
+              </div>
+            </div>
+
             <p className="text-lg font-bold text-ares-text">
               {currentMission ? `${currentMission.sido} ${currentMission.sigungu} ${currentMission.dong}` : '미션 위치 정보 없음'}
             </p>
@@ -349,7 +358,7 @@ function Main({ isLive, selection, user, resetSelection }) {
           </div>
 
           <div className={`${PANEL} flex min-w-0 scroll-mt-24 flex-col p-5`} id="detection-records">
-            <h3 className={SECTION_TITLE}>탐지 기록 · 구조 우선순위</h3>
+            <h3 className={`${SECTION_TITLE} mb-4`}>탐지 기록 · 구조 우선순위</h3>
             <DetectionLoadStatus loading={loading} error={error} updatedAt={updatedAt} />
             <div className="max-h-[420px] overflow-y-auto pr-1 [&::-webkit-scrollbar]:w-[3px] [&::-webkit-scrollbar-thumb]:rounded-sm [&::-webkit-scrollbar-thumb]:bg-mint/35">
               {!selection?.missionId ? (
