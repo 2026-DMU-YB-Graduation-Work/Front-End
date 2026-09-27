@@ -15,8 +15,8 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@react-three/drei": "^10.7.7",
-    "@react-three/fiber": "^9.7.0",
+    "@react-three/drei": "^10.7.9",
+    "@react-three/fiber": "^9.8.1",
     "@stomp/stompjs": "^7.3.0",
     "@tailwindcss/vite": "^4.3.3",
     "axios": "1.19.0",
@@ -30,7 +30,7 @@
     "simplex-noise": "^4.0.3",
     "sockjs-client": "^1.6.1",
     "tailwindcss": "^4.3.3",
-    "three": "^0.185.1",
+    "three": "^0.186.1",
     "wouter": "3.10.0"
   },
   "devDependencies": {

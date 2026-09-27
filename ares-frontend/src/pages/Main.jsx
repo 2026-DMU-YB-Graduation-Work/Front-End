@@ -9,6 +9,8 @@ import AuthenticatedMjpeg from '../components/AuthenticatedMjpeg';
 import DetectionLoadStatus from '../components/DetectionLoadStatus';
 import useSurvivors from '../hooks/useSurvivors';
 import WebBackground from '../components/WebBackground';
+import Robot3DView from '../components/Robot3DView';
+
 
 // ─── 공통 스타일 ──────────────────────────────────────────
 const PANEL = 'rounded-2xl border border-white/8 bg-ares-panel backdrop-blur-[10px] shadow-[0_12px_32px_rgba(0,0,0,0.35)]';
@@ -52,6 +54,7 @@ function RatioItem({ tone, label, value, percent }) {
     </div>
   );
 }
+
 
 function MainVideoPreview({ active, robotId }) {
   const [status, setStatus] = useState('connecting');
@@ -273,27 +276,8 @@ function Main({ isLive, selection, user, resetSelection }) {
               </div>
             </div>
 
-            <div className="flex shrink-0 gap-2">
-              <button
-                className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-warning/45 bg-warning/10 px-4 py-2.5 font-mono text-xs font-bold text-warning transition-colors duration-200 hover:bg-warning/20"
-                onClick={handleAbortZone}
-              >
-                <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor">
-                  <rect x="5" y="3" width="4" height="18" rx="1"/>
-                  <rect x="15" y="3" width="4" height="18" rx="1"/>
-                </svg>
-                구역 탐색 중단
-              </button>
-              <button
-                className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-safe/45 bg-safe/10 px-4 py-2.5 font-mono text-xs font-bold text-safe transition-colors duration-200 hover:bg-safe/20"
-                onClick={handleCompleteZone}
-              >
-                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                  <polyline points="20 6 9 17 4 12"/>
-                </svg>
-                구역 탐색 종료
-              </button>
-            </div>
+          <div className="box_card map_panel">
+            <Robot3DView robotId={selection?.robotId} />
           </div>
         </div>
 
