@@ -9,6 +9,7 @@ import { parseDetectionConfidence } from '../utils/survivors';
 import AuthenticatedMjpeg from '../components/AuthenticatedMjpeg';
 import DetectionLoadStatus from '../components/DetectionLoadStatus';
 import useSurvivors from '../hooks/useSurvivors';
+import Robot3DView from '../components/Robot3DView';
 
 function MainVideoPreview({ active, robotId }) {
   const [status, setStatus] = useState('connecting');
@@ -263,15 +264,7 @@ function Main({ isLive, selection, user, resetSelection }) {
           </div>
 
           <div className="box_card map_panel">
-              <div style={{ padding: '24px' }}>
-                <h3>탐색 위치</h3>
-                <p>{currentMission ? `${currentMission.sido} ${currentMission.sigungu} ${currentMission.dong}` : '미션 위치 정보 없음'}</p>
-                <p>{currentZone ? currentZone.zoneName : '구역 정보 없음'}</p>
-                <h4>탐지 위치·구조 우선순위</h4>
-                <p>탐지 상대 좌표와 환경 참고점수는 아래 탐지 기록에서 함께 확인합니다.</p>
-                <p>같은 인물이 여러 번 탐지될 수 있어 기록 건수와 실제 인원수는 다를 수 있습니다.</p>
-                <a href="#detection-records">탐지 기록으로 이동 ↓</a>
-              </div>
+            <Robot3DView robotId={selection?.robotId} />
           </div>
         </div>  
 
