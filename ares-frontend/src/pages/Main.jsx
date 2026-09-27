@@ -281,9 +281,10 @@ function Main({ isLive, selection, user, resetSelection }) {
         <div className="h-[500px] w-full">
           <Robot3DView robotId={selection?.robotId} />
         </div>
+        {/* </div> */}
 
 
-        
+{/*         
         <div className="layout_grid mid_section">
           <div className="box_card stream_area">
             <MainVideoPreview key={`${selection.robotId}:${isLive}`}
@@ -292,7 +293,7 @@ function Main({ isLive, selection, user, resetSelection }) {
           <div className="box_card map_panel">
             <Robot3DView robotId={selection?.robotId} />
           </div>
-        </div>
+        </div> */}
 
         {/* ─── 상단: 통계 + 탐색 위치 ─── */}
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
