@@ -1,12 +1,71 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "../router-hooks";
-import "./AdminList.css";
 import { API_URL } from "../config";
+import WebBackground from "../components/WebBackground";
+
+// ─── 공통 스타일 ──────────────────────────────────────────
+
+// 폴더형 탭: 활성 탭이 아래 패널과 이어져 보임
+const TAB = "relative flex cursor-pointer items-center gap-2 whitespace-nowrap rounded-t-xl border border-b-0 px-6 py-3 font-mono text-sm font-semibold tracking-[0.5px] transition-colors duration-200";
+const TAB_ON = "z-2 -mb-px border-mint/25 bg-ares-surface text-mint";
+const TAB_OFF = "border-white/5 bg-white/3 text-ares-text/40 hover:bg-white/6 hover:text-ares-text/75";
+
+const TABLE = "w-full border-collapse text-left text-sm";
+const TH = "sticky top-0 z-1 whitespace-nowrap border-b border-white/10 bg-ares-surface px-4 py-3 font-mono text-[11px] font-bold uppercase tracking-[1px] text-ares-text/45";
+const TR = "border-b border-white/5 transition-colors duration-150 hover:bg-mint/4";
+const TD = "px-4 py-3.5 text-ares-text/80";
+const TD_MONO = `${TD} whitespace-nowrap font-mono text-[13px]`;
+const TD_NAME = `${TD} font-semibold text-ares-text`;
+
+const BADGE_OP = "rounded-full border border-mint/40 bg-mint/12 px-2.5 py-0.5 font-mono text-[11px] font-bold text-mint";
+const BADGE_ADMIN = "rounded-full border border-warning/40 bg-warning/12 px-2.5 py-0.5 font-mono text-[11px] font-bold text-warning";
+
+const BTN = "cursor-pointer rounded-md border px-3 py-1.5 text-xs font-bold transition-colors duration-150 disabled:cursor-wait disabled:opacity-50";
+const BTN_APPROVE = `${BTN} border-safe/40 bg-safe/10 text-safe hover:bg-safe/20`;
+const BTN_REJECT = `${BTN} border-danger/40 bg-danger/10 text-danger hover:bg-danger/20`;
+const BTN_CANCEL = `${BTN} border-white/10 bg-white/4 text-ares-text/60 hover:bg-white/8`;
+
+const formatDate = (value) => (value ? new Date(value).toLocaleDateString() : "-");
+
+function EmptyRow({ colSpan }) {
+    return (
+        <tr>
+            <td colSpan={colSpan} className="py-12 text-center font-mono text-sm text-ares-text/40">
+                해당하는 사용자가 없습니다.
+            </td>
+        </tr>
+    );
+}
+
+// 번호 · ID · 이름 · 전화번호 · Role 공통 칸
+function UserCells({ user, badge = BADGE_OP, strike = false }) {
+    return (
+        <>
+            <td className={TD_MONO}>{user.id}</td>
+            <td className={`${TD_NAME} ${strike ? "line-through decoration-danger/60" : ""}`}>{user.username}</td>
+            <td className={TD}>{user.name || '-'}</td>
+            <td className={TD_MONO}>{user.phone || '-'}</td>
+            <td className={TD}><span className={badge}>{user.role}</span></td>
+        </>
+    );
+}
+
+const BASE_HEAD = ["번호", "ID", "이름", "전화번호", "Role", "요청 날짜"];
+
+function TableHead({ extra }) {
+    return (
+        <thead>
+            <tr>
+                {[...BASE_HEAD, extra].map(h => <th key={h} className={TH}>{h}</th>)}
+            </tr>
+        </thead>
+    );
+}
 
 function AdminList() {
     const navigate = useNavigate();
-    const [users, setUsers] = useState([]); 
-    const [activeTab, setActiveTab] = useState("PENDING"); 
+    const [users, setUsers] = useState([]);
+    const [activeTab, setActiveTab] = useState("PENDING");
     const [showRejectModal, setShowRejectModal] = useState(false);
     const [selectedUserId, setSelectedUserId] = useState(null);
     const [rejectReason, setRejectReason] = useState("");
@@ -24,6 +83,7 @@ function AdminList() {
         "등록 정보 불일치"
     ];
 
+    // ─── 로직은 main 코드와 동일 ───
     const fetchAllUsers = useCallback(async () => {
       try {
         const res = await fetch(API_BASE_URL, {
@@ -43,16 +103,16 @@ function AdminList() {
 
         if (storedRole !== "ADMIN") {
             alert("관리자만 접근 가능한 페이지입니다.");
-            navigate("/"); 
+            navigate("/");
             return;
         }
 
-        fetchAllUsers(); 
+        fetchAllUsers();
     }, [fetchAllUsers, userRole, navigate]);
 
     if (userRole !== "ADMIN") return null;
 
-    // 승인 처리 
+    // 승인 처리
     const approveHandler = async (userId, username) => {
         if (!busy && window.confirm(`${username}님 사용자의 가입을 승인하시겠습니까?`)) {
           setBusy(true);
@@ -117,185 +177,177 @@ function AdminList() {
         }
     };
 
+    const pendingUsers = users.filter(u => u.status === 'PENDING');
+    const rejectedUsers = users.filter(u => u.status === 'REJECTED');
+    const operatorUsers = users.filter(u => u.role === 'OPERATOR' && u.status === 'APPROVED');
+    const adminUsers = users.filter(u => u.role === 'ADMIN');
+
     return (
-        <div className="admin_container">
-            <h2>관리자 설정</h2>
-            {errorMessage && <p className="form_error" role="alert">{errorMessage}</p>}
+        <div className="relative min-h-[calc(100vh-80px)] overflow-hidden bg-ares-bg px-10 pb-24 pt-10">
+            <WebBackground />
 
-            <div className="tab_menu">
-                <button 
-                    className={activeTab === "PENDING" ? "tab_item active" : "tab_item"}
-                    onClick={() => setActiveTab("PENDING")}
-                >
-                    가입 승인 대기 <span className="count_badge">{users.filter(u => u.status === 'PENDING').length}</span>
-                </button>
+            <div className="relative z-1 w-full">
 
-                <button 
-                    className={activeTab === "REJECTED" ? "tab_item active" : "tab_item"} 
-                    onClick={() => setActiveTab("REJECTED")}
-                >
-                    가입 거절 목록
-                </button>
+                {/* ─── 헤더 ─── */}
+                <div className="mb-8">
+                    <span className="mb-2 inline-flex items-center gap-[7px] font-mono text-[10px] font-medium tracking-[2px] text-mint">
+                        <span className="inline-block size-[7px] rounded-full bg-mint shadow-[0_0_8px_rgba(0,215,204,0.7)] animate-heartbeat" />
+                        ACCESS CONTROL
+                    </span>
+                    <h2 className="mb-2 text-2xl font-extrabold tracking-[-0.2px] text-ares-text">관리자 설정</h2>
+                    <p className="font-mono text-[13px] text-ares-text/60">
+                        <span className="mr-1 text-mint">&gt;</span> 가입 요청을 승인하고 사용자 권한을 관리하세요
+                        <span className="text-mint animate-blink">_</span>
+                    </p>
+                </div>
 
-                <button 
-                    className={activeTab === "OPERATOR" ? "tab_item active" : "tab_item"}
-                    onClick={() => setActiveTab("OPERATOR")}
-                >
-                    현장 관리자 목록
-                </button>
+                {errorMessage && (
+                    <p className="mb-5 rounded-lg border border-danger/40 bg-danger/10 px-4 py-2.5 font-mono text-xs text-danger" role="alert">
+                        {errorMessage}
+                    </p>
+                )}
 
-                <button 
-                    className={activeTab === "ADMIN" ? "tab_item active" : "tab_item"}
-                    onClick={() => setActiveTab("ADMIN")}
-                >
-                    시스템 관리자 목록
-                </button>
+                {/* ─── 탭 ─── */}
+                <div className="flex gap-1.5 overflow-x-auto">
+                    <button
+                        className={`${TAB} ${activeTab === "PENDING" ? TAB_ON : TAB_OFF}`}
+                        onClick={() => setActiveTab("PENDING")}
+                    >
+                        가입 승인 대기
+                        <span className="rounded-full bg-danger px-2 py-0.5 text-[11px] font-bold text-white">
+                            {pendingUsers.length}
+                        </span>
+                    </button>
+                    <button
+                        className={`${TAB} ${activeTab === "REJECTED" ? TAB_ON : TAB_OFF}`}
+                        onClick={() => setActiveTab("REJECTED")}
+                    >
+                        가입 거절 목록
+                    </button>
+                    <button
+                        className={`${TAB} ${activeTab === "OPERATOR" ? TAB_ON : TAB_OFF}`}
+                        onClick={() => setActiveTab("OPERATOR")}
+                    >
+                        현장 관리자 목록
+                    </button>
+                    <button
+                        className={`${TAB} ${activeTab === "ADMIN" ? TAB_ON : TAB_OFF}`}
+                        onClick={() => setActiveTab("ADMIN")}
+                    >
+                        시스템 관리자 목록
+                    </button>
+                </div>
+
+                {/* ─── 테이블 ─── */}
+                <div className="relative max-h-[500px] overflow-auto rounded-2xl rounded-tl-none border border-mint/25 bg-ares-surface p-6 shadow-[0_12px_32px_rgba(0,0,0,0.45)] [&::-webkit-scrollbar]:w-[3px] [&::-webkit-scrollbar-thumb]:rounded-sm [&::-webkit-scrollbar-thumb]:bg-mint/35">
+
+                    {activeTab === "PENDING" && (
+                        <table className={TABLE}>
+                            <TableHead extra="승인 여부" />
+                            <tbody>
+                                {pendingUsers.length > 0 ? pendingUsers.map(user => (
+                                    <tr key={user.id} className={TR}>
+                                        <UserCells user={user} />
+                                        <td className={TD_MONO}>{formatDate(user.createdAt)}</td>
+                                        <td className={TD}>
+                                            <div className="flex gap-1.5">
+                                                <button disabled={busy} className={BTN_APPROVE} onClick={() => approveHandler(user.id, user.username)}>승인</button>
+                                                <button disabled={busy} className={BTN_REJECT} onClick={() => rejectHandler(user.id, user.username)}>거절</button>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                )) : <EmptyRow colSpan={7} />}
+                            </tbody>
+                        </table>
+                    )}
+
+                    {activeTab === "REJECTED" && (
+                        <table className={TABLE}>
+                            <TableHead extra="거절 사유" />
+                            <tbody>
+                                {rejectedUsers.length > 0 ? rejectedUsers.map(user => (
+                                    <tr key={user.id} className={`${TR} opacity-75`}>
+                                        <UserCells user={user} strike />
+                                        <td className={TD_MONO}>{formatDate(user.createdAt)}</td>
+                                        <td className={`${TD} text-danger/90`}>{user.rejectionReason || '-'}</td>
+                                    </tr>
+                                )) : <EmptyRow colSpan={7} />}
+                            </tbody>
+                        </table>
+                    )}
+
+                    {activeTab === "OPERATOR" && (
+                        <table className={TABLE}>
+                            <TableHead extra="승인 날짜" />
+                            <tbody>
+                                {operatorUsers.length > 0 ? operatorUsers.map(user => (
+                                    <tr key={user.id} className={TR}>
+                                        <UserCells user={user} />
+                                        <td className={TD_MONO}>{formatDate(user.createdAt)}</td>
+                                        <td className={TD_MONO}>{formatDate(user.approvedAt)}</td>
+                                    </tr>
+                                )) : <EmptyRow colSpan={7} />}
+                            </tbody>
+                        </table>
+                    )}
+
+                    {activeTab === "ADMIN" && (
+                        <table className={TABLE}>
+                            <TableHead extra="승인 날짜" />
+                            <tbody>
+                                {adminUsers.length > 0 ? adminUsers.map(user => (
+                                    <tr key={user.id} className={TR}>
+                                        <UserCells user={user} badge={BADGE_ADMIN} />
+                                        <td className={TD_MONO}>{formatDate(user.createdAt)}</td>
+                                        <td className={TD_MONO}>{formatDate(user.approvedAt)}</td>
+                                    </tr>
+                                )) : <EmptyRow colSpan={7} />}
+                            </tbody>
+                        </table>
+                    )}
+                </div>
             </div>
 
-            <div className="admin_section scrollable">
-                
-                {activeTab === "PENDING" && (
-                    <table className="admin_table">
-                        <thead>
-                            <tr>
-                                <th>번호</th>
-                                <th>ID</th>
-                                <th>이름</th>
-                                <th>전화번호</th>
-                                <th>Role</th>
-                                <th>요청 날짜</th>
-                                <th>승인 여부</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {users.filter(u => u.status === 'PENDING').map(user => (
-                                <tr key={user.id}>
-                                    <td>{user.id}</td>
-                                    <td>{user.username}</td>
-                                    <td>{user.name || '-'}</td>
-                                    <td>{user.phone || '-'}</td>
-                                    <td><span className="badge_op">{user.role}</span></td>
-                                    <td>{user.createdAt ? new Date(user.createdAt).toLocaleDateString() : "-"}</td>
-                                    <td>
-                                        <button disabled={busy} className="approve_btn" onClick={() => approveHandler(user.id, user.username)}>승인</button>
-                                        <button disabled={busy} className="reject_btn" onClick={() => rejectHandler(user.id, user.username)}>거절</button>
-                                    </td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                )}
-
-                {activeTab === "REJECTED" && (
-                    <table className="admin_table">
-                        <thead>
-                            <tr>
-                                <th>번호</th>
-                                <th>ID</th>
-                                <th>이름</th>
-                                <th>전화번호</th>
-                                <th>Role</th>
-                                <th>요청 날짜</th>
-                                <th>거절 사유</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {users.filter(u => u.status === 'REJECTED').map(user => (
-                                <tr key={user.id}>
-                                    <td>{user.id}</td>
-                                    <td>{user.username}</td>
-                                    <td>{user.name || '-'}</td>
-                                    <td>{user.phone || '-'}</td>
-                                    <td><span className="badge_op">{user.role}</span></td>
-                                    <td>{user.createdAt ? new Date(user.createdAt).toLocaleDateString() : "-"}</td>
-                                    <td>{user.rejectionReason || '-'}</td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                )}
-                {activeTab === "OPERATOR" && (
-                    <table className="admin_table">
-                        <thead>
-                            <tr>
-                                <th>번호</th>
-                                <th>ID</th>
-                                <th>이름</th>
-                                <th>전화번호</th>
-                                <th>Role</th>
-                                <th>요청 날짜</th>
-                                <th>승인 날짜</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {users.filter(u => u.role === 'OPERATOR' && u.status === 'APPROVED').map(user => (
-                                <tr key={user.id}>
-                                    <td>{user.id}</td>
-                                    <td>{user.username}</td>
-                                    <td>{user.name || '-'}</td>
-                                    <td>{user.phone || '-'}</td>
-                                    <td><span className="badge_op">{user.role}</span></td>
-                                    <td>{user.createdAt ? new Date(user.createdAt).toLocaleDateString() : "-"}</td>
-                                    <td>{user.approvedAt ? new Date(user.approvedAt).toLocaleDateString() : "-"}</td>
-                                    
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                )}
-                {activeTab === "ADMIN" && (
-                    <table className="admin_table">
-                        <thead>
-                            <tr>
-                                <th>번호</th>
-                                <th>ID</th>
-                                <th>이름</th>
-                                <th>전화번호</th>
-                                <th>Role</th>
-                                <th>요청 날짜</th>
-                                <th>승인 날짜</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {users.filter(u => u.role === 'ADMIN').map(user => (
-                                <tr key={user.id}>
-                                    <td>{user.id}</td>
-                                    <td>{user.username}</td>
-                                    <td>{user.name || '-'}</td>
-                                    <td>{user.phone || '-'}</td>
-                                    <td><span className="badge_admin">{user.role}</span></td>
-                                    <td>{user.createdAt ? new Date(user.createdAt).toLocaleDateString() : "-"}</td>
-                                    <td>{user.approvedAt ? new Date(user.approvedAt).toLocaleDateString() : "-"}</td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                )}  
-                
-            </div>
-
-            {/* 거절 사유 선택 모달 */}
+            {/* ─── 거절 사유 선택 모달 ─── */}
             {showRejectModal && (
-                <div className="modal_overlay">
-                    <div className="modal_box">
-                        <h3>거절 사유 선택</h3>
-                        <div className="reason_list">
-                            {rejectReasons.map((reason, idx) => (
-                                <label key={idx} className={`reason_item ${rejectReason === reason ? "selected" : ""}`}>
-                                    <input
-                                        type="radio"
-                                        name="reason"
-                                        value={reason}
-                                        checked={rejectReason === reason}
-                                        onChange={(e) => setRejectReason(e.target.value)}
-                                    />
-                                    {reason}
-                                </label>
-                            ))}
+                <div className="fixed inset-0 z-1000 flex items-center justify-center bg-black/70 backdrop-blur-sm">
+                    <div className="relative w-[400px] max-w-[90vw] overflow-hidden rounded-[20px] border border-danger/30 bg-ares-surface p-7 shadow-[0_24px_48px_rgba(0,0,0,0.6)]">
+                        <h3 className="mb-1 text-[17px] font-extrabold text-ares-text">거절 사유 선택</h3>
+                        <p className="mb-5 font-mono text-xs text-ares-text/45">
+                            <span className="mr-1 text-danger">&gt;</span> 가입을 거절할 사유를 선택하세요
+                        </p>
+
+                        <div className="mb-6 flex flex-col gap-2">
+                            {rejectReasons.map((reason, idx) => {
+                                const isSelected = rejectReason === reason;
+                                return (
+                                    <label
+                                        key={idx}
+                                        className={`flex cursor-pointer items-center gap-3 rounded-[10px] border px-4 py-3 text-sm transition-colors duration-150 ${
+                                            isSelected
+                                                ? 'border-danger/50 bg-danger/10 text-ares-text'
+                                                : 'border-white/10 bg-white/3 text-ares-text/70 hover:border-white/20'
+                                        }`}
+                                    >
+                                        <input
+                                            type="radio"
+                                            name="reason"
+                                            value={reason}
+                                            checked={isSelected}
+                                            onChange={(e) => setRejectReason(e.target.value)}
+                                            className="size-4 cursor-pointer accent-danger"
+                                        />
+                                        {reason}
+                                    </label>
+                                );
+                            })}
                         </div>
-                        <div className="modal_btn_group">
-                            <button className="cancel_btn" onClick={() => setShowRejectModal(false)}>취소</button>
-                            <button disabled={busy} className="reject_btn" onClick={confirmReject}>{busy ? "처리 중..." : "거절"}</button>
+
+                        <div className="flex justify-end gap-2">
+                            <button className={BTN_CANCEL} onClick={() => setShowRejectModal(false)}>취소</button>
+                            <button disabled={busy} className={BTN_REJECT} onClick={confirmReject}>
+                                {busy ? "처리 중..." : "거절"}
+                            </button>
                         </div>
                     </div>
                 </div>
