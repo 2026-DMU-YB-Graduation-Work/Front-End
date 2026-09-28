@@ -18,10 +18,134 @@ import { Client } from '@stomp/stompjs';
 import robotImage from '../assets/image.png';
 import { BACKEND_URL } from '../config';
 
+const getStorageKey = (robotId) =>
+  `ares_robot_3d_${String(robotId || '').trim()}`;
 
-// ============================================================
-// 1. 로봇 이미지
-// ============================================================
+const getPathStorageKey = (robotId) =>
+  `${getStorageKey(robotId)}_path`;
+
+const getOriginStorageKey = (robotId) =>
+  `${getStorageKey(robotId)}_origin`;
+
+function loadSavedPath(robotId) {
+  if (!robotId) {
+    return [];
+  }
+
+  try {
+    const saved = sessionStorage.getItem(
+      getPathStorageKey(robotId)
+    );
+
+    if (!saved) {
+      return [];
+    }
+
+    const parsed = JSON.parse(saved);
+
+    if (!Array.isArray(parsed)) {
+      return [];
+    }
+
+    return parsed.filter(
+      (point) =>
+        Array.isArray(point) &&
+        point.length >= 3 &&
+        point.every(
+          (value) => Number.isFinite(Number(value))
+        )
+    );
+  } catch (error) {
+    console.error(
+      '[Robot3DView] 저장된 경로 복원 실패:',
+      error
+    );
+
+    return [];
+  }
+}
+
+
+function loadSavedOrigin(robotId) {
+  if (!robotId) {
+    return null;
+  }
+
+  try {
+    const saved = sessionStorage.getItem(
+      getOriginStorageKey(robotId)
+    );
+
+    if (!saved) {
+      return null;
+    }
+
+    const parsed = JSON.parse(saved);
+
+    if (
+      !parsed ||
+      !Number.isFinite(Number(parsed.x)) ||
+      !Number.isFinite(Number(parsed.y))
+    ) {
+      return null;
+    }
+
+    return {
+      x: Number(parsed.x),
+      y: Number(parsed.y),
+    };
+  } catch (error) {
+    console.error(
+      '[Robot3DView] 저장된 원점 복원 실패:',
+      error
+    );
+
+    return null;
+  }
+}
+
+
+function savePath(robotId, path) {
+  if (!robotId || !Array.isArray(path)) {
+    return;
+  }
+
+  try {
+    sessionStorage.setItem(
+      getPathStorageKey(robotId),
+      JSON.stringify(path)
+    );
+  } catch (error) {
+    console.error(
+      '[Robot3DView] 경로 저장 실패:',
+      error
+    );
+  }
+}
+
+
+function saveOrigin(robotId, origin) {
+  if (
+    !robotId ||
+    !origin ||
+    !Number.isFinite(origin.x) ||
+    !Number.isFinite(origin.y)
+  ) {
+    return;
+  }
+
+  try {
+    sessionStorage.setItem(
+      getOriginStorageKey(robotId),
+      JSON.stringify(origin)
+    );
+  } catch (error) {
+    console.error(
+      '[Robot3DView] 원점 저장 실패:',
+      error
+    );
+  }
+}
 
 function RobotImage({ position, heading }) {
   const texture = useTexture(robotImage);
@@ -57,11 +181,6 @@ function RobotImage({ position, heading }) {
   );
 }
 
-
-// ============================================================
-// 2. 로봇 중심점
-// ============================================================
-
 function RobotCenter({ position }) {
   return (
     <mesh
@@ -82,11 +201,6 @@ function RobotCenter({ position }) {
     </mesh>
   );
 }
-
-
-// ============================================================
-// 3. 오차 범위
-// ============================================================
 
 function ErrorRange({
   position,
@@ -167,11 +281,6 @@ function ErrorRange({
   );
 }
 
-
-// ============================================================
-// 4. 실제 이동 경로
-// ============================================================
-
 function RobotPath({ path }) {
   if (!path || path.length < 2) {
     return null;
@@ -187,11 +296,6 @@ function RobotPath({ path }) {
     />
   );
 }
-
-
-// ============================================================
-// 5. 시작 위치
-// ============================================================
 
 function StartPoint({ position }) {
   if (!position) {
@@ -242,59 +346,59 @@ function StartPoint({ position }) {
   );
 }
 
-
-// ============================================================
-// 6. 카메라 자동 추적
-// ============================================================
-
-function CameraFollow({ position }) {
+function CameraFollow({
+  position,
+  initialized,
+}) {
   const { camera, controls } = useThree();
 
-  const initializedRef = useRef(false);
+  const cameraInitializedRef =
+    useRef(false);
 
   useEffect(() => {
-    if (!position) {
+    if (!initialized || !position) {
       return;
     }
 
-    // 첫 위치를 받았을 때만
-    // 카메라의 초기 위치를 로봇 기준으로 잡는다.
-    if (!initializedRef.current) {
-      camera.position.set(
-        position.x + 6,
-        7,
-        position.y + 6
+    if (cameraInitializedRef.current) {
+      return;
+    }
+
+    camera.position.set(
+      position.x + 6,
+      7,
+      position.y + 6
+    );
+
+    if (controls) {
+      controls.target.set(
+        position.x,
+        0,
+        position.y
       );
 
-      if (controls) {
-        controls.target.set(
-          position.x,
-          0,
-          position.y
-        );
-
-        controls.update();
-      }
-
-      initializedRef.current = true;
+      controls.update();
     }
-  }, [position, camera, controls]);
+
+    cameraInitializedRef.current = true;
+  }, [
+    initialized,
+    position,
+    camera,
+    controls,
+  ]);
 
   useFrame((_, delta) => {
-    if (!position) {
-      return;
-    }
-
-    if (!initializedRef.current) {
+    if (
+      !initialized ||
+      !position ||
+      !cameraInitializedRef.current
+    ) {
       return;
     }
 
     const smooth =
       1 - Math.exp(-2.5 * delta);
-
-    // --------------------------------------------------------
-    // 로봇 위치
-    // --------------------------------------------------------
 
     const robotTarget =
       new THREE.Vector3(
@@ -303,11 +407,6 @@ function CameraFollow({ position }) {
         position.y
       );
 
-
-    // --------------------------------------------------------
-    // 카메라가 유지할 거리
-    // --------------------------------------------------------
-
     const desiredCameraPosition =
       new THREE.Vector3(
         position.x + 6,
@@ -315,20 +414,10 @@ function CameraFollow({ position }) {
         position.y + 6
       );
 
-
-    // --------------------------------------------------------
-    // 카메라를 로봇 방향으로 부드럽게 이동
-    // --------------------------------------------------------
-
     camera.position.lerp(
       desiredCameraPosition,
       smooth
     );
-
-
-    // --------------------------------------------------------
-    // OrbitControls의 중심도 로봇을 따라간다.
-    // --------------------------------------------------------
 
     if (controls) {
       controls.target.lerp(
@@ -343,104 +432,120 @@ function CameraFollow({ position }) {
   return null;
 }
 
-
-// ============================================================
-// 7. Robot3DView
-// ============================================================
-
 export default function Robot3DView({
   robotId,
 }) {
 
-  // ==========================================================
-  // 현재 로봇 위치
-  //
-  // 화면에는 원점 기준 상대좌표를 사용한다.
-  //
-  // 예:
-  // 실제 102.2, 34.43
-  // 화면 0, 0
-  // ==========================================================
+  const normalizedRobotId =
+    String(robotId || '').trim();
 
-  const [robotPose, setRobotPose] =
-    useState({
+  const [path, setPath] = useState(() =>
+    loadSavedPath(normalizedRobotId)
+  );
+
+  const originRef =
+    useRef(
+      loadSavedOrigin(normalizedRobotId)
+    );
+
+  const getInitialPose = () => {
+    const savedPath =
+      loadSavedPath(normalizedRobotId);
+
+    if (
+      savedPath.length > 0
+    ) {
+      const last =
+        savedPath[savedPath.length - 1];
+
+      return {
+        x: Number(last[0]) || 0,
+        y: Number(last[2]) || 0,
+        heading: 0,
+      };
+    }
+
+    return {
       x: 0,
       y: 0,
       heading: 0,
-    });
+    };
+  };
 
 
-  // ==========================================================
-  // 실제 이동 경로
-  // ==========================================================
+  const [robotPose, setRobotPose] =
+    useState(getInitialPose);
 
-  const [path, setPath] =
-    useState([]);
-
-
-  // ==========================================================
-  // WebSocket 연결 상태
-  // ==========================================================
+  const [initialized, setInitialized] =
+    useState(
+      () =>
+        loadSavedPath(
+          normalizedRobotId
+        ).length > 0
+    );
 
   const [connected, setConnected] =
     useState(false);
-
-
-  // ==========================================================
-  // 원점
-  //
-  // 첫 번째 센서 좌표를 저장한다.
-  // ==========================================================
-
-  const originRef =
-    useRef(null);
-
-
-  // ==========================================================
-  // 직전 위치
-  // ==========================================================
-
   const lastPositionRef =
     useRef(null);
-
-
-  // ==========================================================
-  // robotId 변경 시 상태 초기화
-  // ==========================================================
-
-  useEffect(() => {
-
-    originRef.current = null;
-
-    lastPositionRef.current = null;
-
-    setRobotPose({
-      x: 0,
-      y: 0,
-      heading: 0,
-    });
-
-    setPath([]);
-
-  }, [robotId]);
-
-
-  // ==========================================================
-  // WebSocket 센서 연결
-  // ==========================================================
+  const lastHeadingRef =
+    useRef(
+      0
+    );
 
   useEffect(() => {
 
-    if (!robotId) {
-      setConnected(false);
+    const savedPath =
+      loadSavedPath(
+        normalizedRobotId
+      );
 
-      return undefined;
+    const savedOrigin =
+      loadSavedOrigin(
+        normalizedRobotId
+      );
+
+    originRef.current =
+      savedOrigin;
+
+    lastPositionRef.current =
+      null;
+
+    const lastPoint =
+      savedPath.length > 0
+        ? savedPath[
+            savedPath.length - 1
+          ]
+        : null;
+
+    setPath(savedPath);
+
+    if (lastPoint) {
+      setRobotPose({
+        x: Number(lastPoint[0]) || 0,
+        y: Number(lastPoint[2]) || 0,
+        heading: lastHeadingRef.current,
+      });
+
+      setInitialized(true);
+
+      lastPositionRef.current = {
+        x: Number(lastPoint[0]) || 0,
+        y: Number(lastPoint[2]) || 0,
+      };
+    } else {
+      setRobotPose({
+        x: 0,
+        y: 0,
+        heading: 0,
+      });
+
+      setInitialized(false);
     }
 
+  }, [normalizedRobotId]);
 
-    const normalizedRobotId =
-      String(robotId).trim();
-
+  useEffect(() => {
 
     if (!normalizedRobotId) {
       setConnected(false);
@@ -449,14 +554,7 @@ export default function Robot3DView({
     }
 
 
-    const sensorTopic =
-      `/topic/sensors/${normalizedRobotId}`;
-
-
-    // ========================================================
-    // STOMP Client
-    // ========================================================
-
+    const sensorTopic = `/topic/sensors/${normalizedRobotId}`;
     const stompClient =
       new Client({
 
@@ -473,17 +571,9 @@ export default function Robot3DView({
               ) || ''
             }`,
         },
-
         reconnectDelay: 5000,
-
         heartbeatIncoming: 10000,
-
         heartbeatOutgoing: 10000,
-
-
-        // ====================================================
-        // 연결 성공
-        // ====================================================
 
         onConnect: () => {
 
@@ -505,16 +595,20 @@ export default function Robot3DView({
                     message.body
                   );
 
+                console.log(
+                '[Robot3DView] STOMP RAW:',
+                data
+                );
 
-                // ==========================================
-                // 로봇 ID 확인
-                // ==========================================
-
+                console.log(
+                '[Robot3DView] STOMP POSITION:',
+                data.position
+                );
                 const receivedRobotId =
                   String(
                     data.robotId || ''
                   ).trim();
-
+                
 
                 if (
                   receivedRobotId.toLowerCase() !==
@@ -523,24 +617,12 @@ export default function Robot3DView({
                   return;
                 }
 
-
-                // ==========================================
-                // position 확인
-                // ==========================================
-
-                const position =
-                  data.position;
-
+                const position = data.position;
+                
 
                 if (!position) {
                   return;
                 }
-
-
-                // ==========================================
-                // 실제 센서 데이터
-                // ==========================================
-
                 const rawX =
                   Number(
                     position.posX
@@ -556,22 +638,12 @@ export default function Robot3DView({
                     position.heading
                   );
 
-
-                // ==========================================
-                // 좌표 검증
-                // ==========================================
-
                 if (
                   !Number.isFinite(rawX) ||
                   !Number.isFinite(rawY)
                 ) {
                   return;
                 }
-
-
-                // ==========================================
-                // 1. 첫 좌표를 원점으로 설정
-                // ==========================================
 
                 if (
                   originRef.current === null
@@ -582,18 +654,16 @@ export default function Robot3DView({
                     y: rawY,
                   };
 
+                  saveOrigin(
+                    normalizedRobotId,
+                    originRef.current
+                  );
 
                   console.log(
                     '[Robot3DView] 원점 설정:',
                     originRef.current
                   );
                 }
-
-
-                // ==========================================
-                // 2. 절대좌표 → 상대좌표
-                // ==========================================
-
                 const relativeX =
                   rawX -
                   originRef.current.x;
@@ -601,18 +671,6 @@ export default function Robot3DView({
                 const relativeY =
                   rawY -
                   originRef.current.y;
-
-
-                // ==========================================
-                // 3. Heading degree → radian
-                //
-                // 센서:
-                //   17.8°
-                //
-                // Three.js:
-                //   0.3107 rad
-                // ==========================================
-
                 const heading =
                   Number.isFinite(
                     rawHeading
@@ -620,32 +678,17 @@ export default function Robot3DView({
                     ? THREE.MathUtils.degToRad(
                         rawHeading
                       )
-                    : 0;
-
-
-                // ==========================================
-                // 현재 위치 업데이트
-                // ==========================================
-
+                    : lastHeadingRef.current;
+                lastHeadingRef.current =
+                  heading;
                 setRobotPose({
                   x: relativeX,
                   y: relativeY,
                   heading,
                 });
-
-
-                // ==========================================
-                // 이전 위치
-                // ==========================================
-
+                setInitialized(true);
                 const previous =
                   lastPositionRef.current;
-
-
-                // ==========================================
-                // 첫 위치라면
-                // ==========================================
-
                 if (!previous) {
 
                   lastPositionRef.current = {
@@ -654,23 +697,100 @@ export default function Robot3DView({
                   };
 
 
-                  setPath([
-                    [
-                      relativeX,
-                      0.055,
-                      relativeY,
-                    ],
-                  ]);
+                  setPath(
+                    (previousPath) => {
 
+                      if (
+                        previousPath.length === 0
+                      ) {
+                        const firstPoint = [
+                          relativeX,
+                          0.055,
+                          relativeY,
+                        ];
+
+                        const nextPath = [
+                          firstPoint,
+                        ];
+
+                        savePath(
+                          normalizedRobotId,
+                          nextPath
+                        );
+
+                        return nextPath;
+                      }
+
+
+                      const lastPoint =
+                        previousPath[
+                          previousPath.length - 1
+                        ];
+
+
+                      const lastX =
+                        Number(
+                          lastPoint[0]
+                        );
+
+                      const lastY =
+                        Number(
+                          lastPoint[2]
+                        );
+
+
+                      const distanceFromLast =
+                        Math.sqrt(
+                          Math.pow(
+                            relativeX -
+                              lastX,
+                            2
+                          ) +
+                          Math.pow(
+                            relativeY -
+                              lastY,
+                            2
+                          )
+                        );
+
+                      if (
+                        distanceFromLast < 0.01
+                      ) {
+                        return previousPath;
+                      }
+
+
+                      const newPoint = [
+                        relativeX,
+                        0.055,
+                        relativeY,
+                      ];
+
+
+                      const nextPath = [
+                        ...previousPath,
+                        newPoint,
+                      ];
+
+
+                      const limitedPath =
+                        nextPath.length > 3000
+                          ? nextPath.slice(-3000)
+                          : nextPath;
+
+
+                      savePath(
+                        normalizedRobotId,
+                        limitedPath
+                      );
+
+
+                      return limitedPath;
+                    }
+                  );
 
                   return;
                 }
-
-
-                // ==========================================
-                // 이동 거리 계산
-                // ==========================================
-
                 const distance =
                   Math.sqrt(
                     Math.pow(
@@ -685,30 +805,16 @@ export default function Robot3DView({
                     )
                   );
 
-
-                // ==========================================
-                // 1cm 미만 움직임은
-                // 경로에 추가하지 않는다.
-                // ==========================================
-
-                if (distance < 0.01) {
+                if (
+                  distance < 0.01
+                ) {
                   return;
                 }
-
-
-                // ==========================================
-                // 마지막 위치 저장
-                // ==========================================
 
                 lastPositionRef.current = {
                   x: relativeX,
                   y: relativeY,
                 };
-
-
-                // ==========================================
-                // 경로 추가
-                // ==========================================
 
                 setPath(
                   (previousPath) => {
@@ -726,18 +832,22 @@ export default function Robot3DView({
                     ];
 
 
-                    // 너무 길어지는 것을 방지
-                    if (
-                      nextPath.length >
-                      3000
-                    ) {
-                      return nextPath.slice(
-                        -3000
-                      );
-                    }
+                    
+                    const limitedPath =
+                      nextPath.length > 3000
+                        ? nextPath.slice(
+                            -3000
+                          )
+                        : nextPath;
 
 
-                    return nextPath;
+                    savePath(
+                      normalizedRobotId,
+                      limitedPath
+                    );
+
+
+                    return limitedPath;
                   }
                 );
 
@@ -755,11 +865,6 @@ export default function Robot3DView({
 
         },
 
-
-        // ====================================================
-        // STOMP 오류
-        // ====================================================
-
         onStompError: (frame) => {
 
           console.error(
@@ -771,11 +876,6 @@ export default function Robot3DView({
           setConnected(false);
         },
 
-
-        // ====================================================
-        // WebSocket 오류
-        // ====================================================
-
         onWebSocketError: (error) => {
 
           console.error(
@@ -786,11 +886,6 @@ export default function Robot3DView({
           setConnected(false);
         },
 
-
-        // ====================================================
-        // WebSocket 종료
-        // ====================================================
-
         onWebSocketClose: () => {
 
           setConnected(false);
@@ -798,23 +893,10 @@ export default function Robot3DView({
 
       });
 
-
-    // ========================================================
-    // WebSocket 연결
-    // ========================================================
-
     stompClient.activate();
-
-
-    // ========================================================
-    // cleanup
-    // ========================================================
-
     return () => {
 
       setConnected(false);
-
-      originRef.current = null;
 
       lastPositionRef.current = null;
 
@@ -822,22 +904,12 @@ export default function Robot3DView({
 
     };
 
-  }, [robotId]);
-
-
-  // ==========================================================
-  // 시작점
-  // ==========================================================
+  }, [normalizedRobotId]);
 
   const startPosition =
     path.length > 0
       ? path[0]
       : null;
-
-
-  // ==========================================================
-  // 화면
-  // ==========================================================
 
   return (
     <div
@@ -845,7 +917,6 @@ export default function Robot3DView({
       style={{
         width: '100%',
         height: '100%',
-        minHeight: '520px',
         position: 'relative',
         overflow: 'hidden',
         background: '#05070a',
@@ -861,11 +932,6 @@ export default function Robot3DView({
           far: 1000,
         }}
       >
-
-        {/* ================================================== */}
-        {/* 바닥 Grid */}
-        {/* ================================================== */}
-
         <Grid
           infiniteGrid
           cellSize={0.5}
@@ -877,67 +943,27 @@ export default function Robot3DView({
           position={[0, 0, 0]}
         />
 
-
-        {/* ================================================== */}
-        {/* 실제 이동 경로 */}
-        {/* ================================================== */}
-
         <RobotPath
           path={path}
-        />
-
-
-        {/* ================================================== */}
-        {/* 시작점 */}
-        {/* ================================================== */}
-
+        /> 
         <StartPoint
           position={startPosition}
         />
-
-
-        {/* ================================================== */}
-        {/* 오차 범위 */}
-        {/* ================================================== */}
-
         <ErrorRange
           position={robotPose}
           radius={0.8}
         />
-
-
-        {/* ================================================== */}
-        {/* 실제 로봇 이미지 */}
-        {/* ================================================== */}
-
         <RobotImage
           position={robotPose}
           heading={robotPose.heading}
         />
-
-
-        {/* ================================================== */}
-        {/* 로봇 중심 */}
-        {/* ================================================== */}
-
         <RobotCenter
           position={robotPose}
         />
-
-
-        {/* ================================================== */}
-        {/* 자동 카메라 추적 */}
-        {/* ================================================== */}
-
         <CameraFollow
           position={robotPose}
+          initialized={initialized}
         />
-
-
-        {/* ================================================== */}
-        {/* 마우스 카메라 */}
-        {/* ================================================== */}
-
         <OrbitControls
           makeDefault
           enableDamping
@@ -950,12 +976,6 @@ export default function Robot3DView({
         />
 
       </Canvas>
-
-
-      {/* ==================================================== */}
-      {/* 좌측 상단 HUD */}
-      {/* ==================================================== */}
-
       <div
         style={{
           position: 'absolute',
@@ -1043,12 +1063,6 @@ export default function Robot3DView({
         </div>
 
       </div>
-
-
-      {/* ==================================================== */}
-      {/* 우측 상단 Robot ID */}
-      {/* ==================================================== */}
-
       <div
         style={{
           position: 'absolute',
@@ -1070,12 +1084,6 @@ export default function Robot3DView({
       >
         ROBOT : {robotId || '-'}
       </div>
-
-
-      {/* ==================================================== */}
-      {/* 우측 하단 경로 포인트 */}
-      {/* ==================================================== */}
-
       <div
         style={{
           position: 'absolute',
