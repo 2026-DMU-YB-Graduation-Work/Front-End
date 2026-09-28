@@ -43,7 +43,6 @@ function Login({setUser, setIsLogin}){
                 localStorage.setItem("userRole", data.role);
                 setIsLogin(true);
                 setUser(data.username);
-                setUserRole(data.role);
                 navigate("/");
             }else{
                 const error = await response.json().catch(() => ({}));
