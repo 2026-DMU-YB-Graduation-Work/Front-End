@@ -1,9 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from '../router';
-import { useNavigate } from '../router-hooks';
 import PatientList from '../components/PatientList';
 import { useMissions } from '../context/MissionContext';
-import { API_URL } from '../config';
 import { parseDetectionConfidence } from '../utils/survivors';
 import AuthenticatedMjpeg from '../components/AuthenticatedMjpeg';
 import DetectionLoadStatus from '../components/DetectionLoadStatus';
@@ -106,8 +104,7 @@ function MainVideoPreview({ active, robotId }) {
   );
 }
 
-function Main({ isLive, selection, user, resetSelection }) {
-  const navigate = useNavigate();
+function Main({ isLive, selection, user }) {
   const [currentTime, setCurrentTime] = useState(new Date().toLocaleTimeString());
 
   const { missions } = useMissions();
@@ -123,23 +120,6 @@ function Main({ isLive, selection, user, resetSelection }) {
 
   const { patient, loading, error, updatedAt } = useSurvivors({ missionId: selection?.missionId });
 
-  const [logs, setLogs] = useState(()=>{
-    const logSave = sessionStorage.getItem("ares_logs");
-    try {
-      return logSave ? JSON.parse(logSave) : [];
-    } catch {
-      sessionStorage.removeItem("ares_logs");
-      return [];
-    }
-  })
-
-  useEffect(()=>{
-    sessionStorage.setItem('ares_logs', JSON.stringify(logs));
-    localStorage.removeItem('ares_logs');
-    localStorage.removeItem('ares_log');
-    localStorage.removeItem('ares_patients');
-  },[logs]);
-
   const totalCount = patient.length;
   const countsAvailable = Boolean(updatedAt);
   const coordinateCount = patient.filter(p => p.lat !== '-' && p.lng !== '-').length;
@@ -150,84 +130,6 @@ function Main({ isLive, selection, user, resetSelection }) {
   const averageConfidence = confidenceCount > 0
     ? confidenceValues.reduce((sum, value) => sum + value, 0) / confidenceCount
     : null;
-
-  const handleAbortZone = async () => {
-    if (!selection?.zoneId) {
-      alert("선택된 구역 정보가 없습니다.");
-      return;
-    }
-
-    if (!window.confirm("현재 구역 탐색을 중단하시겠습니까?\n(로봇 해제 후 다시 선택 및 재개가 가능합니다.)")) {
-      return;
-    }
-
-    try {
-      const token = localStorage.getItem("token");
-      const response = await fetch(`${API_URL}/missions/zones/${selection.zoneId}/abort`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-         }
-      });
-
-      if (response.ok) {
-        alert("구역 탐색이 중단되었습니다.");
-        setLogs(prev => [{
-          id: Date.now(),
-          message: `${currentZone?.zoneName || '구역'} 탐색 중단 처리됨`,
-          time: new Date().toLocaleString(),
-          type: "orange"
-        }, ...prev].slice(0,5));
-        resetSelection();
-        navigate('/select');
-      } else {
-        const errorText = await response.text();
-        alert(`중단 처리 실패: ${errorText}`);
-      }
-    } catch (error) {
-      console.error("API 호출 중 에러 발생:", error);
-      alert("서버와 통신 중 오류가 발생했습니다.");
-    }
-  };
-
-  const handleCompleteZone = async () => {
-    if (!selection?.zoneId) {
-      alert("선택된 구역 정보가 없습니다.");
-      return;
-    }
-
-    if (!window.confirm("현재 구역 탐색을 최종 종료하시겠습니까?\n(종료 후 이 구역은 다시 탐색할 수 없습니다.)")) {
-      return;
-    }
-
-    try {
-      const token = localStorage.getItem("token");
-      const response = await fetch(`${API_URL}/missions/zones/${selection.zoneId}/complete`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-         }
-      });
-
-      if (response.ok) {
-        alert("구역 탐색이 완료되어 종료되었습니다.");
-        setLogs(prev => [{
-          id: Date.now(),
-          message: `${currentZone?.zoneName || '구역'} 탐색 최종 종료`,
-          time: new Date().toLocaleString(),
-          type: "green"
-        }, ...prev].slice(0,5));
-        resetSelection();
-        navigate('/select');
-      } else {
-        const errorText = await response.text();
-        alert(`종료 처리 실패: ${errorText}`);
-      }
-    } catch (error) {
-      console.error("API 호출 중 에러 발생:", error);
-      alert("서버와 통신 중 오류가 발생했습니다.");
-    }
-  };
 
   const coordinatePercent = totalCount > 0 ? ((coordinateCount / totalCount) * 100).toFixed(1) : 0;
   const confidencePercent = totalCount > 0 ? ((confidenceCount / totalCount) * 100).toFixed(1) : 0;
@@ -273,29 +175,9 @@ function Main({ isLive, selection, user, resetSelection }) {
                 <span className={META_VALUE}>{currentTime}</span>
               </div>
             </div>
-
-            <div className="flex shrink-0 gap-2">
-              <button
-                className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-warning/45 bg-warning/10 px-4 py-2.5 font-mono text-xs font-bold text-warning transition-colors duration-200 hover:bg-warning/20"
-                onClick={handleAbortZone}
-              >
-                <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor">
-                  <rect x="5" y="3" width="4" height="18" rx="1"/>
-                  <rect x="15" y="3" width="4" height="18" rx="1"/>
-                </svg>
-                구역 탐색 중단
-              </button>
-              <button
-                className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-safe/45 bg-safe/10 px-4 py-2.5 font-mono text-xs font-bold text-safe transition-colors duration-200 hover:bg-safe/20"
-                onClick={handleCompleteZone}
-              >
-                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                  <polyline points="20 6 9 17 4 12"/>
-                </svg>
-                구역 탐색 종료
-              </button>
-            </div>
           </div>
+
+
         </div>
 
         {/* ─── 상단: 통계 + 탐색 위치 ─── */}
@@ -324,7 +206,7 @@ function Main({ isLive, selection, user, resetSelection }) {
             <h3 className={`${SECTION_TITLE} mb-1`}>탐색 위치</h3>
             <div className="relative min-h-[400px] flex-1 overflow-hidden rounded-xl border border-white/8 bg-ares-video">
               <div className="absolute inset-0">
-                <Robot3DView robotId={selection?.robotId} />
+                <Robot3DView robotId={selection?.robotId} missionId={selection?.missionId} zoneId={selection?.zoneId} />
               </div>
             </div>
 

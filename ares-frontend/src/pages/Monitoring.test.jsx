@@ -3,13 +3,14 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import Monitoring from './Monitoring';
 
-const stomp = vi.hoisted(() => ({ subscriptions: new Map() }));
+const stomp = vi.hoisted(() => ({ subscriptions: new Map(), clients: [] }));
 
 vi.mock('sockjs-client', () => ({ default: vi.fn() }));
 vi.mock('@stomp/stompjs', () => ({
   Client: class {
     constructor(config) {
       this.config = config;
+      stomp.clients.push(this);
     }
     activate() {
       this.config.onConnect();
@@ -58,6 +59,7 @@ vi.mock('../components/RobotController', () => ({
 describe('관제 센서 신선도와 로봇 명령 결과', () => {
   beforeEach(() => {
     stomp.subscriptions.clear();
+    stomp.clients = [];
     localStorage.setItem('token', 'test-token');
   });
 
@@ -348,7 +350,7 @@ describe('관제 센서 신선도와 로봇 명령 결과', () => {
 
     expect(screen.getByText('분석 영상 연결 중')).toBeTruthy();
     fireEvent.click(screen.getByTestId('mjpeg-frame'));
-    expect(screen.getByText('Jetson Nano 분석 영상 수신 중')).toBeTruthy();
+    expect(screen.getByText('Raspberry Pi 분석 영상 수신 중')).toBeTruthy();
     expect(screen.queryByText(/YOLOv8/)).toBeNull();
   });
 
@@ -628,6 +630,55 @@ describe('관제 센서 신선도와 로봇 명령 결과', () => {
     fireEvent.click(screen.getByTestId('stop-http-success'));
     expect(screen.getByText('HTTP APPLIED')).toBeTruthy();
     window.removeEventListener('ares:stop-robot-control', safetyStop);
+  });
+
+  it('로봇 전환 뒤 이전 연결의 close/error/connect 및 구독 콜백을 무시한다', async () => {
+    const view = renderMonitoring({ robotId: 'robot-01', measuredAt: Date.now() });
+    await reportRobotReady();
+    const oldClient = stomp.clients[0];
+    const oldStatus = stomp.subscriptions.get('/topic/status/robot-01');
+    const oldSensor = stomp.subscriptions.get('/topic/sensors/robot-01');
+    const oldAlert = stomp.subscriptions.get('/topic/alert/robot-01');
+    globalThis.fetch.mockResolvedValue({ ok: true, status: 200,
+      json: async () => ({ robotId: 'robot-02', measuredAt: Date.now() }) });
+    view.rerender(<Monitoring {...monitoringProps(false, 'robot-02')} />);
+    await reportRobotReady('robot-02');
+    await waitFor(() => expect(screen.getByTestId('robot-control').disabled).toBe(false));
+    const safetyStop = vi.fn();
+    window.addEventListener('ares:stop-robot-control', safetyStop);
+    try {
+      act(() => {
+        oldClient.config.onWebSocketClose();
+        oldClient.config.onWebSocketError(new Error('late'));
+        oldClient.config.onStompError({ headers: { message: 'late' }, body: '' });
+        oldClient.config.onConnect();
+        oldStatus({ body: JSON.stringify({ robotId: 'robot-01', type: 'COMMAND_RESULT', status: 'FAILED' }) });
+        oldSensor({ body: 'broken json' });
+        oldAlert({ body: JSON.stringify({ robotId: 'robot-01', timestamp: Date.now(), detectionConfidence: 0.91 }) });
+      });
+      expect(safetyStop).not.toHaveBeenCalled();
+      expect(screen.getByTestId('robot-control').disabled).toBe(false);
+      expect(screen.queryByText(/사람 탐지.*91/)).toBeNull();
+    } finally {
+      window.removeEventListener('ares:stop-robot-control', safetyStop);
+    }
+  });
+
+  it.each([99, null])('다른 미션 또는 미배정 센서(%s)는 조종 준비 상태에 사용하지 않는다', async (missionId) => {
+    renderMonitoring({ robotId: 'robot-01', missionId, measuredAt: Date.now(),
+      temperature: 99, humidity: 45, environmentMeasuredAt: Date.now() });
+    await reportRobotReady();
+    expect(screen.getByTestId('robot-control').disabled).toBe(true);
+    expect(screen.queryByText('99.0°C')).toBeNull();
+  });
+
+  it.each([99, null])('다른 미션 또는 미배정 탐지(%s)는 현재 미션에 표시하지 않는다', async (missionId) => {
+    renderMonitoring({ robotId: 'robot-01', missionId: 1, measuredAt: Date.now() });
+    await reportRobotReady();
+    act(() => stomp.subscriptions.get('/topic/alert/robot-01')({ body: JSON.stringify({
+      robotId: 'robot-01', missionId, timestamp: Date.now(), detectionConfidence: 0.91,
+    }) }));
+    expect(screen.queryByText(/91/)).toBeNull();
   });
 
 });

@@ -96,7 +96,7 @@ function RobotAdd() {
     const updateVideoUrl = async (robotKey) => {
         if (busy) return;
         if (!editingVideoUrl.trim()) {
-            setErrorMessage("Jetson Nano 분석 영상 주소를 입력해주세요.");
+            setErrorMessage("Raspberry Pi 분석 영상 주소를 입력해주세요.");
             return;
         }
         setBusy(true);
@@ -195,12 +195,12 @@ function RobotAdd() {
                             />
                         </div>
                         <div className="flex flex-col gap-1.5">
-                            <label className={LABEL}>Jetson Nano 분석 영상 주소</label>
+                            <label className={LABEL}>Raspberry Pi 분석 영상 주소</label>
                             <input
                                 type="url"
                                 value={videoUrl}
                                 onChange={(e) => setVideoUrl(e.target.value)}
-                                placeholder="예: http://192.168.0.31:5001/video_feed"
+                                placeholder="예: http://192.168.0.21:5000/video_feed"
                                 className={FIELD}
                             />
                         </div>
@@ -277,7 +277,7 @@ function RobotAdd() {
                                         {isEditing && (
                                             <div className="mt-4 flex flex-col gap-1.5 border-t border-white/8 pt-4">
                                                 <label htmlFor={`video-url-${robot.id}`} className={LABEL}>
-                                                    Jetson Nano 분석 영상 주소
+                                                    Raspberry Pi 분석 영상 주소
                                                 </label>
                                                 <input
                                                     id={`video-url-${robot.id}`}

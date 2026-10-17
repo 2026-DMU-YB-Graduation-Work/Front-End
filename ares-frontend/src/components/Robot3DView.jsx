@@ -150,11 +150,6 @@ function saveOrigin(robotId, origin) {
 function RobotImage({ position, heading }) {
   const texture = useTexture(robotImage);
 
-  useEffect(() => {
-    texture.colorSpace = THREE.SRGBColorSpace;
-    texture.needsUpdate = true;
-  }, [texture]);
-
   return (
     <mesh
       position={[
@@ -171,12 +166,19 @@ function RobotImage({ position, heading }) {
       <planeGeometry args={[1.6, 1.05]} />
 
       <meshBasicMaterial
-        map={texture}
         transparent
         alphaTest={0.05}
         side={THREE.DoubleSide}
         depthWrite={false}
-      />
+      >
+        {/* Own the texture instance; useTexture's cached result is shared. */}
+        <texture
+          attach="map"
+          args={[texture.image]}
+          colorSpace={THREE.SRGBColorSpace}
+          needsUpdate
+        />
+      </meshBasicMaterial>
     </mesh>
   );
 }
@@ -432,25 +434,37 @@ function CameraFollow({
   return null;
 }
 
-export default function Robot3DView({
-  robotId,
-}) {
+
+// ============================================================
+// 7. Robot3DView
+// ============================================================
+
+export default function Robot3DView({ robotId, missionId, zoneId }) {
+  const normalizedRobotId = String(robotId ?? '').trim();
+  const normalizedMissionId = String(missionId ?? '');
+  const scopeKey = JSON.stringify([normalizedRobotId, normalizedMissionId, String(zoneId ?? '')]);
+  // Each assignment owns its connection, pose, path and camera state.
+  return <RobotTrackingView key={scopeKey} robotId={normalizedRobotId} missionId={normalizedMissionId} storageKey={scopeKey} />;
+}
+
+function RobotTrackingView({ robotId, missionId, storageKey }) {
+
 
   const normalizedRobotId =
     String(robotId || '').trim();
 
   const [path, setPath] = useState(() =>
-    loadSavedPath(normalizedRobotId)
+    loadSavedPath(storageKey)
   );
 
   const originRef =
     useRef(
-      loadSavedOrigin(normalizedRobotId)
+      loadSavedOrigin(storageKey)
     );
 
   const getInitialPose = () => {
     const savedPath =
-      loadSavedPath(normalizedRobotId);
+      loadSavedPath(storageKey);
 
     if (
       savedPath.length > 0
@@ -480,7 +494,7 @@ export default function Robot3DView({
     useState(
       () =>
         loadSavedPath(
-          normalizedRobotId
+          storageKey
         ).length > 0
     );
 
@@ -488,70 +502,15 @@ export default function Robot3DView({
     useState(false);
   const lastPositionRef =
     useRef(null);
-  const lastHeadingRef =
-    useRef(
-      0
-    );
+  const lastHeadingRef = useRef(0);
 
   useEffect(() => {
 
-    const savedPath =
-      loadSavedPath(
-        normalizedRobotId
-      );
+    if (!robotId) return undefined;
 
-    const savedOrigin =
-      loadSavedOrigin(
-        normalizedRobotId
-      );
+    let active = true;
 
-    originRef.current =
-      savedOrigin;
 
-    lastPositionRef.current =
-      null;
-
-    const lastPoint =
-      savedPath.length > 0
-        ? savedPath[
-            savedPath.length - 1
-          ]
-        : null;
-
-    setPath(savedPath);
-
-    if (lastPoint) {
-      setRobotPose({
-        x: Number(lastPoint[0]) || 0,
-        y: Number(lastPoint[2]) || 0,
-        heading: lastHeadingRef.current,
-      });
-
-      setInitialized(true);
-
-      lastPositionRef.current = {
-        x: Number(lastPoint[0]) || 0,
-        y: Number(lastPoint[2]) || 0,
-      };
-    } else {
-      setRobotPose({
-        x: 0,
-        y: 0,
-        heading: 0,
-      });
-
-      setInitialized(false);
-    }
-
-  }, [normalizedRobotId]);
-
-  useEffect(() => {
-
-    if (!normalizedRobotId) {
-      setConnected(false);
-
-      return undefined;
-    }
 
 
     const sensorTopic = `/topic/sensors/${normalizedRobotId}`;
@@ -576,6 +535,7 @@ export default function Robot3DView({
         heartbeatOutgoing: 10000,
 
         onConnect: () => {
+          if (!active) return;
 
           console.log(
             `[Robot3DView] 센서 연결 성공: ${sensorTopic}`
@@ -587,6 +547,7 @@ export default function Robot3DView({
           stompClient.subscribe(
             sensorTopic,
             (message) => {
+              if (!active) return;
 
               try {
 
@@ -600,10 +561,16 @@ export default function Robot3DView({
                 data
                 );
 
-                console.log(
-                '[Robot3DView] STOMP POSITION:',
-                data.position
-                );
+                if (!data || typeof data !== 'object') return;
+                // A missing missionId keeps legacy sensor publishers compatible.
+                if (missionId !== '' && Object.hasOwn(data, 'missionId')
+                    && String(data.missionId) !== missionId) return;
+
+                // ==========================================
+                // 로봇 ID 확인
+                // ==========================================
+
+
                 const receivedRobotId =
                   String(
                     data.robotId || ''
@@ -655,7 +622,7 @@ export default function Robot3DView({
                   };
 
                   saveOrigin(
-                    normalizedRobotId,
+                    storageKey,
                     originRef.current
                   );
 
@@ -714,7 +681,7 @@ export default function Robot3DView({
                         ];
 
                         savePath(
-                          normalizedRobotId,
+                          storageKey,
                           nextPath
                         );
 
@@ -780,7 +747,7 @@ export default function Robot3DView({
 
 
                       savePath(
-                        normalizedRobotId,
+                        storageKey,
                         limitedPath
                       );
 
@@ -842,7 +809,7 @@ export default function Robot3DView({
 
 
                     savePath(
-                      normalizedRobotId,
+                      storageKey,
                       limitedPath
                     );
 
@@ -866,6 +833,7 @@ export default function Robot3DView({
         },
 
         onStompError: (frame) => {
+          if (!active) return;
 
           console.error(
             '[Robot3DView] STOMP 오류:',
@@ -877,6 +845,7 @@ export default function Robot3DView({
         },
 
         onWebSocketError: (error) => {
+          if (!active) return;
 
           console.error(
             '[Robot3DView] WebSocket 오류:',
@@ -887,6 +856,7 @@ export default function Robot3DView({
         },
 
         onWebSocketClose: () => {
+          if (!active) return;
 
           setConnected(false);
         },
@@ -895,16 +865,18 @@ export default function Robot3DView({
 
     stompClient.activate();
     return () => {
-
-      setConnected(false);
-
-      lastPositionRef.current = null;
+      active = false;
 
       void stompClient.deactivate();
-
     };
 
-  }, [normalizedRobotId]);
+  }, [robotId, missionId, normalizedRobotId, storageKey]);
+
+
+  // ==========================================================
+  // 시작점
+  // ==========================================================
+
 
   const startPosition =
     path.length > 0

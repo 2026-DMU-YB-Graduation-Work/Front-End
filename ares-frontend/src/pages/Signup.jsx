@@ -32,6 +32,11 @@ function Signup(){
             return;
         }
 
+        if (password.length < 8 || new TextEncoder().encode(password).length > 72) {
+            setMessage("비밀번호는 8자 이상, UTF-8 72바이트 이하로 입력해주세요.");
+            return;
+        }
+
         //비밀번호 체크
         if (password !== passwordCheck) {
             setMessage("비밀번호 확인이 일치하지 않습니다.");
@@ -110,7 +115,11 @@ function Signup(){
                         placeholder="비밀번호를 입력하세요"
                         onChange={(e)=>setPassword(e.target.value)}
                         autoComplete="new-password"
+                        aria-describedby="signup-password-help"
                         required/>
+                        <span id="signup-password-help" className={`${HELP} text-ares-text/60`}>
+                            8자 이상, UTF-8 72바이트 이하 (영문·숫자 최대 72자, 한글 최대 24자)
+                        </span>
                     </div>
 
                     <div className={GROUP}>

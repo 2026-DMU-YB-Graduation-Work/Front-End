@@ -32,7 +32,7 @@ function AdminControl() {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [sensorData, setSensorData] = useState(null);
   const [lastSensorAt, setLastSensorAt] = useState(null);
-  const [videoError, setVideoError] = useState(false);
+  const [videoState, setVideoState] = useState(null);
 
   const videoWrapperRef = useRef(null);
 
@@ -67,11 +67,24 @@ function AdminControl() {
 
   // 4. 선택된 구역 객체 찾기
   const currentZone = activeZones.find(z => Number(z.id) === Number(selectedZoneId));
-  const sensorFresh = isSensorTimestampFresh(lastSensorAt);
+  const scopeKey = JSON.stringify([currentMission?.id, currentZone?.id, currentZone?.robotId]);
+  const scopeKeyRef = useRef(scopeKey);
+  scopeKeyRef.current = scopeKey;
+  const currentSensor = sensorData?.scopeKey === scopeKey ? sensorData : null;
+  const sensorFresh = Boolean(currentSensor) && isSensorTimestampFresh(lastSensorAt);
+  const videoStatus = videoState?.scopeKey === scopeKey ? videoState.status : 'connecting';
+  const dhtHasValues = Number.isFinite(currentSensor?.temperature) && Number.isFinite(currentSensor?.humidity);
+  const dhtMeasuredAt = Number.isFinite(currentSensor?.environmentMeasuredAt)
+    ? currentSensor.environmentMeasuredAt : null;
+  const dhtAge = dhtMeasuredAt === null ? null : Date.now() - dhtMeasuredAt;
+  const dhtFresh = dhtHasValues && dhtAge !== null && dhtAge >= 0 && dhtAge <= 5000;
+  const dhtStatus = !dhtHasValues ? '측정값 없음' : dhtAge === null || dhtAge < 0
+    ? '측정 시각 미확인' : dhtFresh ? '최근 측정' : '오래된 측정';
 
   useEffect(() => {
     setSensorData(null);
     setLastSensorAt(null);
+    setVideoState(null);
     if (!currentZone?.robotId) return undefined;
     let cancelled = false;
     let requestInFlight = false;
@@ -89,15 +102,22 @@ function AdminControl() {
           }
         );
         if (response.status === 204) {
-          if (!cancelled) setLastSensorAt(null);
+          if (!cancelled) { setSensorData(null); setLastSensorAt(null); }
           return;
         }
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         const data = await response.json();
-        if (!cancelled) {
-          setSensorData(data);
-          setLastSensorAt(parseSensorTimestamp(data.measuredAt ?? data.timestamp));
+        if (cancelled) return;
+        const measuredAt = parseSensorTimestamp(data?.measuredAt ?? data?.timestamp);
+        if (!data || String(data.robotId || '').toLowerCase() !== String(currentZone.robotId).toLowerCase()
+            || (Object.hasOwn(data, 'missionId') && String(data.missionId) !== String(currentMission.id))
+            || !measuredAt) {
+          setSensorData(null);
+          setLastSensorAt(null);
+          return;
         }
+        setSensorData({ ...data, scopeKey });
+        setLastSensorAt(measuredAt);
       } catch (error) {
         if (!cancelled) setLastSensorAt(null);
         if (error.name !== 'AbortError') console.error('관리자 센서 조회 실패:', error);
@@ -112,7 +132,7 @@ function AdminControl() {
       controller.abort();
       clearInterval(interval);
     };
-  }, [currentZone?.robotId]);
+  }, [currentZone?.robotId, currentMission?.id, scopeKey]);
 
   // 미션이 변경되면 선택되어 있던 구역 초기화
   const handleMissionChange = (e) => {
@@ -183,7 +203,6 @@ function AdminControl() {
                   value={selectedZoneId}
                   onChange={(e) => {
                     setSelectedZoneId(e.target.value);
-                    setVideoError(false);
                   }}
                   disabled={!selectedMissionId}
                   className={SELECT}
@@ -200,8 +219,10 @@ function AdminControl() {
               <div className={`${PANEL} p-6`}>
                 <h3 className={SECTION_TITLE}>현장 실시간 데이터</h3>
                 <MetaRow label="담당 관리자" value={`${currentZone.operator} 관리자`} />
-                <MetaRow label="현재 온도" value={`${formatSensorNumber(sensorData?.temperature)}°C`} />
-                <MetaRow label="가스 센서" value={`${formatSensorNumber(sensorData?.gas?.level)} ${sensorData?.gas?.unit || 'raw'}`} />
+                <MetaRow label="현재 온도" value={`${dhtFresh ? formatSensorNumber(currentSensor.temperature) : '-'}°C`} />
+                <MetaRow label="현재 습도" value={`${dhtFresh ? formatSensorNumber(currentSensor.humidity) : '-'}%`} />
+                <MetaRow label="온습도 신선도" value={dhtStatus} />
+                <MetaRow label="가스 센서" value={`${formatSensorNumber(currentSensor?.gas?.level)} ${currentSensor?.gas?.unit || 'raw'}`} />
                 <MetaRow
                   label="통신 상태"
                   value={
@@ -229,7 +250,7 @@ function AdminControl() {
                   <div className="flex items-center gap-2.5">
                     <span className={`${OVERLAY_TAG} inline-flex items-center gap-1.5 border border-danger/50 bg-danger/15 text-danger`}>
                       <span className="inline-block size-1.5 rounded-full bg-danger animate-heartbeat" />
-                      LIVE
+                      {videoStatus === 'connected' ? 'LIVE' : videoStatus === 'error' ? '영상 오류' : '연결 중'}
                     </span>
                     <span className={`${OVERLAY_TAG} border border-white/10 bg-black/50 font-medium text-ares-text`}>
                       {currentMission?.sido} {currentMission?.sigungu} {currentMission?.dong} ➔ {currentZone.zoneName}
@@ -242,15 +263,18 @@ function AdminControl() {
 
                 {/* 실시간 영상 */}
                 <div className="relative flex w-full flex-1 flex-col items-center justify-center overflow-hidden bg-[radial-gradient(circle,#1a2024_0%,#070709_100%)]">
-                  {!videoError ? (
+                  {currentZone.robotId && videoStatus !== 'error' ? (
                     <AuthenticatedMjpeg
-                      key={currentZone.robotId}
+                      key={scopeKey}
                       robotId={currentZone.robotId}
                       alt={`${currentZone.robotId} 실시간 영상`}
-                      onConnected={() => setVideoError(false)}
+                      onConnected={() => {
+                        if (scopeKeyRef.current === scopeKey) setVideoState({ scopeKey, status: 'connected' });
+                      }}
                       onError={(error) => {
+                        if (scopeKeyRef.current !== scopeKey) return;
                         console.error('관리자 영상 스트림 연결 실패:', error);
-                        setVideoError(true);
+                        setVideoState({ scopeKey, status: 'error' });
                       }}
                       style={{ width: '100%', height: '100%', objectFit: 'contain' }}
                     />
@@ -260,6 +284,10 @@ function AdminControl() {
                       <h3 className="relative font-mono text-lg font-bold tracking-[0.5px] text-danger">
                         카메라 스트림에 연결할 수 없습니다.
                       </h3>
+                      {currentZone.robotId && <button type="button" onClick={() => setVideoState(null)}
+                        className="relative mt-4 rounded-lg border border-mint/40 px-4 py-2 text-mint">
+                        영상 다시 연결
+                      </button>}
                     </>
                   )}
                 </div>

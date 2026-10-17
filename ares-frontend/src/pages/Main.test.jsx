@@ -3,6 +3,12 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import Main from './Main';
 
+vi.mock('../components/Robot3DView', () => ({
+  default: ({ robotId, missionId, zoneId }) => (
+    <output data-testid="tracking-scope">{JSON.stringify([robotId, missionId, zoneId])}</output>
+  ),
+}));
+
 vi.mock('../router', () => ({ Link: ({ children }) => <div>{children}</div> }));
 vi.mock('../router-hooks', () => ({ useNavigate: () => vi.fn() }));
 vi.mock('../context/MissionContext', () => ({ useMissions: () => ({ missions: [] }) }));
@@ -16,6 +22,13 @@ vi.mock('../components/AuthenticatedMjpeg', () => ({
 
 const props = { isLive: true, selection: { robotId: 'robot-01' }, resetSelection: vi.fn() };
 describe('홈 영상 연결 표시', () => {
+  it('현재 미션과 구역을 3D 경로의 배정 범위로 전달한다', () => {
+    const view = render(<Main {...props} selection={{ robotId: 'robot-01', missionId: 1, zoneId: 10 }} />);
+    expect(screen.getByTestId('tracking-scope').textContent).toBe('["robot-01",1,10]');
+    view.rerender(<Main {...props} selection={{ robotId: 'robot-01', missionId: 2, zoneId: 20 }} />);
+    expect(screen.getByTestId('tracking-scope').textContent).toBe('["robot-01",2,20]');
+  });
+
   it('실제 프레임 수신 후 연결을 표시하고 오류·재시도를 구분한다', () => {
     render(<Main {...props} />);
     expect(screen.getByText(/영상 연결 중/)).toBeTruthy();

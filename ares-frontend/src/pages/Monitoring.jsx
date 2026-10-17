@@ -59,10 +59,6 @@ function Monitoring({ isLive, startStream, stopStream, selection, resetSelection
   const navigate = useNavigate();
   const [streamState, setStreamState] = useState(null);
   const [retryId, setRetryId] = useState(0);
-  const currentStream = streamState?.robotId === selection?.robotId
-    && streamState?.retryId === retryId ? streamState : null;
-  const isImgError = currentStream?.status === 'error';
-  const cameraConnected = isLive && currentStream?.status === 'connected';
 
   const [isFull, setIsFull] = useState(false);
   const [currentTime, setCurrentTime] = useState(new Date().toLocaleTimeString());
@@ -83,6 +79,10 @@ function Monitoring({ isLive, startStream, stopStream, selection, resetSelection
   ]);
   const sensorScopeKeyRef = useRef(sensorScopeKey);
   sensorScopeKeyRef.current = sensorScopeKey;
+  const currentStream = streamState?.scopeKey === sensorScopeKey
+    && streamState?.retryId === retryId ? streamState : null;
+  const isImgError = currentStream?.status === 'error';
+  const cameraConnected = isLive && currentStream?.status === 'connected';
 
   const [sensorData, setSensorData] = useState({});
 
@@ -116,8 +116,12 @@ function Monitoring({ isLive, startStream, stopStream, selection, resetSelection
   const {missions} = useMissions();
 
   const applySensorData = (data, expectedRobotId, expectedScopeKey) => {
+    if (!data || typeof data !== 'object') return false;
     const receivedRobotId = String(data.robotId || '').trim();
-    if (sensorScopeKeyRef.current !== expectedScopeKey
+    const expectedMissionId = JSON.parse(expectedScopeKey)[1];
+    if ((Object.hasOwn(data, 'missionId') && expectedMissionId !== ''
+          && String(data.missionId) !== String(expectedMissionId))
+        || sensorScopeKeyRef.current !== expectedScopeKey
         || receivedRobotId.toLowerCase() !== String(expectedRobotId).toLowerCase()) {
       return false;
     }
@@ -235,14 +239,22 @@ function Monitoring({ isLive, startStream, stopStream, selection, resetSelection
       clearInterval(timer);
       window.removeEventListener('keydown', handleEsc);
     };
+    let disposed = false;
+    const isCurrentConnection = () => !disposed && sensorScopeKeyRef.current === sensorScopeKey;
+    sensorConnectedRef.current = false;
+    setSensorConnected(false);
+    setSensorConnectionError('');
+    lastMessageKeyRef.current = '';
     const normalizedRobotId = robotId.toLowerCase();
     const sensorTopic = `/topic/sensors/${robotId}`;
     const alertTopic = `/topic/alert/${robotId}`;
     const statusTopic = `/topic/status/${robotId}`;
 
     const handleSensorMessage = (message) => {
+      if (!isCurrentConnection()) return;
       try {
         const data = JSON.parse(message.body);
+        if (!data || typeof data !== 'object') return;
         const receivedRobotId = String(data.robotId || '').trim();
         if (receivedRobotId.toLowerCase() !== normalizedRobotId) {
           return;
@@ -262,9 +274,13 @@ function Monitoring({ isLive, startStream, stopStream, selection, resetSelection
     };
 
     const handleAlertMessage = (message) => {
+      if (!isCurrentConnection()) return;
       try {
         const data = JSON.parse(message.body);
-        if (String(data.robotId || '').toLowerCase() !== normalizedRobotId) return;
+        if (!data || String(data.robotId || '').toLowerCase() !== normalizedRobotId) return;
+        const expectedMissionId = JSON.parse(sensorScopeKey)[1];
+        if (Object.hasOwn(data, 'missionId') && expectedMissionId !== ''
+            && String(data.missionId) !== String(expectedMissionId)) return;
         const detectedAt = parseSensorTimestamp(data.timestamp ?? data.detectedAt);
         if (!detectedAt) return;
         const detectedAtMs = detectedAt.getTime();
@@ -283,15 +299,17 @@ function Monitoring({ isLive, startStream, stopStream, selection, resetSelection
     };
 
     const handleStatusMessage = (message) => {
+      if (!isCurrentConnection()) return;
       try {
         const data = JSON.parse(message.body);
-        if (String(data.robotId || '').toLowerCase() !== normalizedRobotId) return;
+        if (!data || String(data.robotId || '').toLowerCase() !== normalizedRobotId) return;
         if (data.type === 'ROBOT_STATUS') {
           applyRobotStatus(data, robotId, sensorScopeKey);
           return;
         }
         if (data.type === 'COMMAND_RESULT') {
           setControlStatus((current) => {
+            if (!isCurrentConnection()) return current;
             if (current?.emergencyStop) return current;
             // Replacing an unfinished direction with a new direction or STOP
             // intentionally cancels its receipt. It must not stop the new input.
@@ -330,6 +348,7 @@ function Monitoring({ isLive, startStream, stopStream, selection, resetSelection
       heartbeatIncoming: 10000,
       heartbeatOutgoing: 10000,
       onConnect: () => {
+        if (!isCurrentConnection()) return;
         sensorConnectedRef.current = true;
         setSensorConnected(true);
         setSensorConnectionError('');
@@ -338,6 +357,7 @@ function Monitoring({ isLive, startStream, stopStream, selection, resetSelection
         stompClient.subscribe(statusTopic, handleStatusMessage);
       },
       onStompError: (frame) => {
+        if (!isCurrentConnection()) return;
         window.dispatchEvent(new Event('ares:stop-robot-control'));
         sensorConnectedRef.current = false;
         setSensorConnected(false);
@@ -345,6 +365,7 @@ function Monitoring({ isLive, startStream, stopStream, selection, resetSelection
         console.error('STOMP 서버 오류:', frame.headers, frame.body);
       },
       onWebSocketError: (error) => {
+        if (!isCurrentConnection()) return;
         window.dispatchEvent(new Event('ares:stop-robot-control'));
         sensorConnectedRef.current = false;
         setSensorConnected(false);
@@ -352,6 +373,7 @@ function Monitoring({ isLive, startStream, stopStream, selection, resetSelection
         console.error(`WebSocket 연결 실패 (${BACKEND_URL}/ws):`, error);
       },
       onWebSocketClose: () => {
+        if (!isCurrentConnection()) return;
         window.dispatchEvent(new Event('ares:stop-robot-control'));
         sensorConnectedRef.current = false;
         setSensorConnected(false);
@@ -361,6 +383,7 @@ function Monitoring({ isLive, startStream, stopStream, selection, resetSelection
     stompClient.activate();
 
     return () => {
+      disposed = true;
       sensorConnectedRef.current = false;
       clearInterval(timer);
       window.removeEventListener('keydown', handleEsc);
@@ -375,6 +398,7 @@ function Monitoring({ isLive, startStream, stopStream, selection, resetSelection
     const controller = new AbortController();
     let requestInFlight = false;
 
+    setStreamState(null);
     setLastSensorAt(null);
     lastSensorAtRef.current = null;
     setLastSensorRobotId('');
@@ -393,7 +417,7 @@ function Monitoring({ isLive, startStream, stopStream, selection, resetSelection
         );
         if (!response.ok) return;
         const data = await response.json();
-        applyRobotStatus(data, robotId, sensorScopeKey);
+        if (!controller.signal.aborted) applyRobotStatus(data, robotId, sensorScopeKey);
       } catch (error) {
         if (error.name !== 'AbortError') console.error('로봇 상태 snapshot 조회 실패:', error);
       }
@@ -413,7 +437,7 @@ function Monitoring({ isLive, startStream, stopStream, selection, resetSelection
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
 
         const data = await response.json();
-        applySensorData(data, robotId, sensorScopeKey);
+        if (!controller.signal.aborted) applySensorData(data, robotId, sensorScopeKey);
       } catch (error) {
         if (error.name !== 'AbortError') console.error('최신 센서값 조회 실패:', error);
       } finally {
@@ -620,15 +644,19 @@ function Monitoring({ isLive, startStream, stopStream, selection, resetSelection
               {isLive ? (
                 !isImgError ? (
                   <AuthenticatedMjpeg
-                    key={selection?.robotId}
+                    key={sensorScopeKey}
                     robotId={selection?.robotId}
                     active={isLive}
                     retryKey={retryId}
                     style={{ width: '100%', height: '100%', objectFit: 'contain' }}
-                    onConnected={() => setStreamState({ robotId: selection?.robotId, retryId, status: 'connected' })}
+                    onConnected={() => {
+                      if (sensorScopeKeyRef.current === sensorScopeKey)
+                        setStreamState({ scopeKey: sensorScopeKey, retryId, status: 'connected' });
+                    }}
                     onError={(error) => {
                       console.error('인증 영상 스트림 연결 실패:', error);
-                      setStreamState({ robotId: selection?.robotId, retryId, status: 'error', message: error.message });
+                      if (sensorScopeKeyRef.current === sensorScopeKey)
+                        setStreamState({ scopeKey: sensorScopeKey, retryId, status: 'error', message: error.message });
                     }}
                   />
                 ) : (
@@ -865,7 +893,7 @@ function Monitoring({ isLive, startStream, stopStream, selection, resetSelection
             <div className="flex flex-col gap-2">
               <div className={`rounded-lg border-l-2 bg-white/3 px-3 py-2.5 ${isLive ? 'border-mint' : 'border-warning'}`}>
                 <p className="text-[13px] text-ares-text/85">
-                  {cameraConnected ? "Jetson Nano 분석 영상 수신 중" : isLive && isImgError ? "분석 영상 수신 중단" : isLive ? "분석 영상 연결 중" : "관제 연결 대기 중"}
+                  {cameraConnected ? "Raspberry Pi 분석 영상 수신 중" : isLive && isImgError ? "분석 영상 수신 중단" : isLive ? "분석 영상 연결 중" : "관제 연결 대기 중"}
                 </p>
                 <span className="font-mono text-[11px] text-ares-text/40">{currentTime}</span>
               </div>

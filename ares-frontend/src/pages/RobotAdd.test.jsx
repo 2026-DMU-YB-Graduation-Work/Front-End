@@ -13,7 +13,7 @@ describe('로봇 분석 영상 주소 관리', () => {
     localStorage.clear();
   });
 
-  it('기존 robotKey의 Jetson Nano 영상 주소를 PATCH하고 응답으로 목록을 갱신한다', async () => {
+  it('기존 robotKey의 Raspberry Pi 영상 주소를 PATCH하고 응답으로 목록을 갱신한다', async () => {
     const original = {
       id: 1,
       robot_key: 'robot-01',
@@ -34,7 +34,7 @@ describe('로봇 분석 영상 주소 관리', () => {
 
     await screen.findByText('robot-01');
     fireEvent.click(screen.getByRole('button', { name: '영상 주소 수정' }));
-    fireEvent.change(screen.getByLabelText('Jetson Nano 분석 영상 주소', { selector: 'input' }), {
+    fireEvent.change(screen.getByLabelText('Raspberry Pi 분석 영상 주소', { selector: 'input' }), {
       target: { value: updated.video_url },
     });
     fireEvent.click(screen.getByRole('button', { name: '저장' }));
@@ -69,7 +69,7 @@ describe('로봇 분석 영상 주소 관리', () => {
     render(<RobotAdd />);
     await screen.findByText('robot-01');
     fireEvent.click(screen.getByRole('button', { name: '영상 주소 수정' }));
-    fireEvent.change(screen.getByLabelText('Jetson Nano 분석 영상 주소', { selector: 'input' }), {
+    fireEvent.change(screen.getByLabelText('Raspberry Pi 분석 영상 주소', { selector: 'input' }), {
       target: { value: 'http://192.168.0.99:5000/video_feed' },
     });
     fireEvent.click(screen.getByRole('button', { name: '저장' }));
